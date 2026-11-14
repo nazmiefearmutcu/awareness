@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 
+from awareness.markets.calendar.kap import ISTANBUL, KAP_PROVIDER, KAP_SYMBOL_SUFFIX
 from awareness.markets.calendar.sec_submissions import ensure_symbol_filings, sibling_tickers
 from awareness.markets.config import MarketsSettings
 from awareness.markets.health import HealthTracker
@@ -420,7 +421,7 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             raise HTTPException(status_code=422, detail="'to' is before 'from'")
         wanted_types = _csv(types) or ["earnings", "dividend", "split", "ipo"]
         events = api.get_store().query_corp(start, end, types=wanted_types, symbols=_csv(symbols, upper=True), limit=limit)
-        providers = list(CORP_PROVIDERS) + (FILING_PROVIDERS if "filing" in wanted_types else [])
+        providers = list(CORP_PROVIDERS) + ([*FILING_PROVIDERS, KAP_PROVIDER] if "filing" in wanted_types else [])
         notes = [] if events else ["no corporate events matched the filters"]
         return api.envelope(
             [e.model_dump(mode="json") for e in events],
@@ -482,8 +483,12 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         limit: int = Query(default=200, ge=1, le=1000),
     ) -> dict[str, Any]:
         today = api.now().date()
+        # KAP disclosures are dated in Istanbul time, which can be a day ahead of the UTC date.
+        window_end = max(today, api.now().astimezone(ISTANBUL).date())
         notes: list[str] = []
-        tickers = [t.replace(".", "-") for t in _csv(symbols, upper=True)]  # BRK.B is stored as BRK-B
+        raw_symbols = _csv(symbols, upper=True)
+        kap_symbols = [s for s in raw_symbols if s.endswith(KAP_SYMBOL_SUFFIX)]  # THYAO.IS: stored as-is
+        tickers = [t.replace(".", "-") for t in raw_symbols if not t.endswith(KAP_SYMBOL_SUFFIX)]  # BRK.B is stored as BRK-B
         if tickers:
             fetcher = api.get_fetcher()
             if fetcher is None:
@@ -495,25 +500,35 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
                     )
                 )
         # Share classes (GOOG/GOOGL) share a CIK and so the same stored filings.
-        query_symbols = sibling_tickers(api.settings, tickers) if tickers else []
+        query_symbols = (sibling_tickers(api.settings, tickers) if tickers else []) + kap_symbols
         events = api.get_store().query_corp(
-            today - timedelta(days=days), today, types=["filing"], symbols=query_symbols, limit=5000
+            today - timedelta(days=days), window_end, types=["filing"], symbols=query_symbols, limit=5000
         )
         wanted_forms = {f.upper() for f in _csv(forms)}
         out = []
+        has_kap = False
         for e in sorted(events, key=lambda ev: (ev.datetime_utc or datetime.combine(ev.date, time.min, tzinfo=UTC)), reverse=True):
             form = str(e.fields.get("form", "")).upper()
             if wanted_forms and form not in wanted_forms:
                 continue
             if material_only and not e.fields.get("material"):
                 continue
+            is_kap = bool(e.sources) and e.sources[0].provider == KAP_PROVIDER
             out.append(e.model_dump(mode="json"))
+            has_kap = has_kap or is_kap
             if len(out) >= limit:
                 break
+        # Each provider speaks only for the rows it can have produced: SEC for SEC or symbol-less
+        # requests (the on-demand submissions provider only for symbol requests), KAP for .IS symbols
+        # or when KAP rows are in the result.
+        providers: list[str] = []
+        if tickers or not raw_symbols:
+            providers.extend(FILING_PROVIDERS if tickers else FILING_PROVIDERS[:1])
+        if kap_symbols or has_kap:
+            providers.append(KAP_PROVIDER)
         return api.envelope(
             out,
-            # The on-demand submissions provider only speaks for symbol requests.
-            providers=FILING_PROVIDERS if tickers else FILING_PROVIDERS[:1],
+            providers=providers,
             filters={"symbols": symbols, "forms": forms, "days": days, "material_only": material_only},
             notes=notes,
         )

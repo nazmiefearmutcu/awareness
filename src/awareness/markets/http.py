@@ -39,6 +39,7 @@ DEFAULT_HOST_INTERVALS: dict[str, float] = {
     "apewisdom.io": 1.0,
     "production.dataviz.cnn.io": 2.0,
     "date.nager.at": 0.3,
+    "www.kap.org.tr": 1.0,
 }
 DEFAULT_INTERVAL = 0.4
 MAX_TOTAL_RETRY_WAIT = 45.0  # seconds a single request may spend sleeping between retries
@@ -170,6 +171,54 @@ class Fetcher:
         max_retries: int = 3,
         timeout: float | None = None,
     ) -> FetchResult:
+        return await self._request(
+            "GET",
+            url,
+            profile=profile,
+            params=params,
+            headers=headers,
+            conditional=conditional,
+            max_retries=max_retries,
+            timeout=timeout,
+        )
+
+    async def post_json(
+        self,
+        url: str,
+        *,
+        json_body: Any,
+        profile: Profile = "bot",
+        headers: Mapping[str, str] | None = None,
+        max_retries: int = 3,
+        timeout: float | None = None,
+    ) -> FetchResult:
+        """POST a JSON body (a query-style endpoint). Same pacing and retry policy as :meth:`get`.
+
+        Never conditional: there is no validator cache for a POST.
+        """
+        return await self._request(
+            "POST",
+            url,
+            profile=profile,
+            headers=headers,
+            max_retries=max_retries,
+            timeout=timeout,
+            json_body=json_body,
+        )
+
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        profile: Profile,
+        params: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        conditional: bool = False,
+        max_retries: int = 3,
+        timeout: float | None = None,
+        json_body: Any = None,
+    ) -> FetchResult:
         host = urlsplit(url).hostname or ""
         req_headers = self._headers(profile, headers)
         cache_key = f"http.validators:{url}" + (f"?{sorted(params.items())}" if params else "")
@@ -186,10 +235,12 @@ class Fetcher:
             await self._pace(host)
             started = time.perf_counter()
             try:
-                response = await self._client.get(
+                response = await self._client.request(
+                    method,
                     url,
                     params=params,
                     headers=req_headers,
+                    json=json_body,
                     timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
                 )
             except (httpx.TimeoutException, httpx.TransportError) as exc:

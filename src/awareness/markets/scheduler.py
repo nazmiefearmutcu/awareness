@@ -251,6 +251,7 @@ def default_collectors() -> list[Collector]:
         ("awareness.markets.calendar.central_banks", "CentralBankCollector"),
         ("awareness.markets.calendar.corporate", "NasdaqCorporateCollector"),
         ("awareness.markets.calendar.filings", "SecFilingsCollector"),
+        ("awareness.markets.calendar.kap", "KapDisclosuresCollector"),
         ("awareness.markets.calendar.holidays", "NagerHolidayCollector"),
         ("awareness.markets.calendar.holidays", "ExchangeHolidayCollector"),
         ("awareness.markets.sentiment.indicators", "CnnFearGreedCollector"),
