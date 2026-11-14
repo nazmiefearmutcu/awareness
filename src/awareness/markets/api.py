@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 
 NEWS_PROVIDERS = ["news.feeds", "news.gnews"]
 ECON_PROVIDERS = ["econ.nasdaq", "econ.forexfactory", "econ.bea", "econ.central_banks"]
-CORP_PROVIDERS = ["corp.nasdaq"]
+CORP_PROVIDERS = ["corp.nasdaq", "corp.kap_expected"]
 FILING_PROVIDERS = ["corp.sec_filings", "corp.sec_submissions"]
 HOLIDAY_PROVIDERS = ["holidays.public", "holidays.exchanges"]
 MARKET_SENT_PROVIDERS = ["sent.cnn_fng", "sent.crypto_fng", "sent.cboe_vix", "sent.apewisdom"]

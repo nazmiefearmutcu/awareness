@@ -161,8 +161,17 @@ def parse_kap_disclosures(payload: object, *, fetched_at: datetime, url: str) ->
     return events
 
 
+BACKFILL_DAYS = 30  # one request per day: a query window is capped at 2000 records
+BACKFILL_MARKER = "kap.backfilled"
+
+
 class KapDisclosuresCollector:
-    """KAP disclosures published yesterday and today (Istanbul dates), polled every 10 minutes."""
+    """KAP disclosures published yesterday and today (Istanbul dates), polled every 10 minutes.
+
+    The first run also backfills the previous ``BACKFILL_DAYS`` days, one day per request (the
+    endpoint returns at most 2000 records per query, about ten days' worth), so a BIST symbol has
+    a month of disclosures from the start. A day that fails is skipped and reported, not retried.
+    """
 
     name = "corp.kap"
     interval_s = 600
@@ -170,10 +179,159 @@ class KapDisclosuresCollector:
 
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         today = ctx.now().astimezone(ISTANBUL).date()
-        body = criteria_body(today - timedelta(days=1), today)
+        upserted = await self._fetch_window(ctx, today - timedelta(days=1), today)
+        notes: list[str] = []
+        if not ctx.store.kv_get(BACKFILL_MARKER):
+            failed = 0
+            for back in range(2, BACKFILL_DAYS + 1):
+                day = today - timedelta(days=back)
+                try:
+                    upserted += await self._fetch_window(ctx, day, day)
+                except Exception as exc:  # one bad day must not lose the rest of the backfill
+                    failed += 1
+                    log.warning("corp.kap: backfill of %s failed: %s", day, exc)
+            ctx.store.kv_set(BACKFILL_MARKER, today.isoformat())
+            notes.append(f"backfilled {BACKFILL_DAYS} days ({failed} failed)")
+        return CollectorResult(items=upserted, notes=notes)
+
+    @staticmethod
+    async def _fetch_window(ctx: CollectorContext, start: date, end: date) -> int:
         result = await ctx.http.post_json(
-            KAP_CRITERIA_URL, json_body=body, profile="browser", headers=REQUEST_HEADERS
+            KAP_CRITERIA_URL, json_body=criteria_body(start, end), profile="browser", headers=REQUEST_HEADERS
         )
         events = parse_kap_disclosures(result.json(), fetched_at=result.fetched_at, url=KAP_CRITERIA_URL)
+        return int(ctx.store.upsert_corp_events(events))
+
+
+# ── expected financial reports ─────────────────────────────────────────────
+
+KAP_EXPECTED_URL = "https://www.kap.org.tr/tr/api/expected-disclosure-inquiry/company"
+KAP_EXPECTED_PAGE = "https://www.kap.org.tr/tr/beklenen-bildirim-sorgu"
+KAP_EXPECTED_PROVIDER = "corp.kap_expected"
+EXPECTED_SUBJECT = "Finansal Rapor"  # weekly fund reports and declarations are not earnings events
+EXPECTED_HORIZON_DAYS = 60
+DATE_FORMAT = "%d.%m.%Y"
+
+
+def expected_body(start: date, end: date) -> dict[str, Any]:
+    """The body the expected-disclosure page sends for every listed company over a date window."""
+    return {
+        "startDate": start.isoformat(),
+        "endDate": end.isoformat(),
+        "memberTypes": ["IGS"],
+        "mkkMemberOidList": [],
+        "disclosureClass": "",
+        "subjects": [],
+        "mainSector": "",
+        "sector": "",
+        "subSector": "",
+        "market": "",
+        "index": "",
+        "year": "",
+        "term": "",
+        "ruleType": "",
+    }
+
+
+def title_key(title: object) -> str:
+    """Company title folded for matching (KAP uses the same upper-case Turkish title in both APIs)."""
+    return " ".join(str(title or "").split()).casefold()
+
+
+def known_title_codes(store: Any, today: date, *, days: int = 120) -> dict[str, list[str]]:
+    """Company title -> stock codes, learned from stored KAP disclosures (they carry both)."""
+    out: dict[str, list[str]] = {}
+    for event in store.query_corp(today - timedelta(days=days), today + timedelta(days=1), types=["filing"]):
+        if not event.sources or event.sources[0].provider != KAP_PROVIDER or not event.symbol:
+            continue
+        code = event.symbol.removesuffix(KAP_SYMBOL_SUFFIX)
+        codes = out.setdefault(title_key(event.fields.get("company") or event.company), [])
+        if code not in codes:
+            codes.append(code)
+    return out
+
+
+def _day(raw: object) -> date | None:
+    try:
+        return datetime.strptime(str(raw).strip(), DATE_FORMAT).date()
+    except ValueError:
+        return None
+
+
+def parse_kap_expected(
+    payload: object, *, title_codes: Mapping[str, list[str]], fetched_at: datetime
+) -> tuple[list[CorpEvent], int]:
+    """Expected financial reports as ``earnings`` events dated on the filing deadline.
+
+    One event per stock code (from ``stockCode``, else matched by company title against stored
+    disclosures). The status is ``estimated``: KAP gives the legal deadline window, not the day the
+    company will publish. Returns ``(events, unmatched)``: reports whose company has no known code.
+    Raises ``ValueError`` when the payload is not a list.
+    """
+    if not isinstance(payload, list):
+        raise ValueError("unexpected KAP expected-disclosure layout")
+    events: list[CorpEvent] = []
+    unmatched = 0
+    for record in payload:
+        if not isinstance(record, dict) or _text(record.get("subject")) != EXPECTED_SUBJECT:
+            continue
+        deadline = _day(record.get("endDate"))
+        if deadline is None:
+            continue
+        company = _text(record.get("kapTitle"))
+        codes = _codes(record.get("stockCode")) or list(title_codes.get(title_key(company), []))
+        if not codes:
+            unmatched += 1
+            continue
+        window_start = _day(record.get("startDate"))
+        period = _text(record.get("ruleTypeTerm"))
+        year = record.get("year")
+        fields: dict[str, Any] = {
+            "source_kind": "kap_expected_report",
+            "report": EXPECTED_SUBJECT,
+            "period": period,
+            "year": year if isinstance(year, int) else None,
+            "window_start": window_start.isoformat() if window_start else None,
+            "deadline": deadline.isoformat(),
+            "url": KAP_EXPECTED_PAGE,
+            "country": "TR",
+        }
+        provider = ProviderRef(provider=KAP_EXPECTED_PROVIDER, url=KAP_EXPECTED_PAGE, fetched_at=fetched_at, basis="native")
+        for code in codes:
+            events.append(
+                CorpEvent(
+                    id=stable_id("kap-expected", code, period, year, deadline.isoformat()),
+                    type="earnings",
+                    symbol=f"{code}{KAP_SYMBOL_SUFFIX}",
+                    company=company or code,
+                    exchange="XIST",
+                    date=deadline,
+                    status="estimated",
+                    fields=dict(fields),
+                    sources=[provider],
+                )
+            )
+    return events, unmatched
+
+
+class KapExpectedReportsCollector:
+    """KAP's expected financial reports for the next ``EXPECTED_HORIZON_DAYS`` days, every 6 hours."""
+
+    name = KAP_EXPECTED_PROVIDER
+    interval_s = 6 * 3600
+    lock_group: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> CollectorResult:
+        today = ctx.now().astimezone(ISTANBUL).date()
+        result = await ctx.http.post_json(
+            KAP_EXPECTED_URL,
+            json_body=expected_body(today, today + timedelta(days=EXPECTED_HORIZON_DAYS)),
+            profile="browser",
+            headers=REQUEST_HEADERS,
+        )
+        events, unmatched = parse_kap_expected(
+            result.json(), title_codes=known_title_codes(ctx.store, today), fetched_at=result.fetched_at
+        )
         upserted = ctx.store.upsert_corp_events(events)
-        return CollectorResult(items=upserted)
+        notes = [f"{unmatched} expected reports had no known stock code"] if unmatched else []
+        return CollectorResult(items=upserted, notes=notes)

@@ -15,10 +15,18 @@ from fastapi.testclient import TestClient
 
 from awareness.markets.api import MarketsAPI, create_markets_router
 from awareness.markets.calendar.kap import (
+    BACKFILL_DAYS,
+    BACKFILL_MARKER,
     KAP_CRITERIA_URL,
+    KAP_EXPECTED_URL,
     KapDisclosuresCollector,
+    KapExpectedReportsCollector,
     criteria_body,
+    expected_body,
+    known_title_codes,
     parse_kap_disclosures,
+    parse_kap_expected,
+    title_key,
 )
 from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
@@ -167,6 +175,7 @@ def _ctx(settings: MarketsSettings, store: MarketsStore, http: Any, now: datetim
 def test_collector_asks_for_yesterday_to_today_in_istanbul_and_stores_events(
     markets_settings: MarketsSettings, store: MarketsStore, kap_payload: bytes
 ) -> None:
+    store.kv_set(BACKFILL_MARKER, "2026-11-01")  # backfill already done: one request per run
     fake = FakeFetcher(kap_payload)
     result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
     assert result.items == 4  # MERKO, EKGYO + ISGYO, THYAO (fund and bad-time records skipped)
@@ -209,6 +218,8 @@ def test_real_fetcher_sends_a_json_post_with_turkish_language_and_no_email(
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         return httpx.Response(200, content=kap_payload, headers={"content-type": "application/json; charset=utf-8"})
+
+    store.kv_set(BACKFILL_MARKER, "2026-11-01")  # backfill already done: one request
 
     async def run() -> None:
         http = Fetcher(
@@ -282,3 +293,94 @@ def test_filings_mixed_symbols_report_both_providers(markets_settings: MarketsSe
     providers = [p["provider"] for p in body["meta"]["providers"]]
     assert providers == ["corp.sec_filings", "corp.sec_submissions", "corp.kap"]
     assert [r["symbol"] for r in body["data"]] == ["THYAO.IS"]
+
+
+# ── backfill ──────────────────────────────────────────────────────────────
+
+
+def test_first_run_backfills_one_day_per_request_then_never_again(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    fake = FakeFetcher()
+    result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    assert len(fake.calls) == BACKFILL_DAYS  # today+yesterday, then days 2..30 one at a time
+    backfill = [c["json_body"] for c in fake.calls[1:]]
+    assert all(b["fromDate"] == b["toDate"] for b in backfill)
+    assert backfill[0]["fromDate"] == "2026-11-12" and backfill[-1]["fromDate"] == "2026-10-15"
+    assert store.kv_get(BACKFILL_MARKER) == "2026-11-14"
+    assert result.notes == [f"backfilled {BACKFILL_DAYS} days (0 failed)"]
+    fake.calls.clear()
+    asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    assert len(fake.calls) == 1
+
+
+class FlakyFetcher(FakeFetcher):
+    """Fails one backfill day; every other request answers the canned payload."""
+
+    async def post_json(self, url: str, *, json_body: Any, **kw: Any) -> FetchResult:
+        if json_body.get("fromDate") == "2026-11-10" and json_body.get("toDate") == "2026-11-10":
+            self.calls.append({"url": url, "json_body": json_body})
+            raise FetchError(url, 503, "unavailable")
+        return await super().post_json(url, json_body=json_body, **kw)
+
+
+def test_a_failed_backfill_day_is_skipped_and_reported(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    fake = FlakyFetcher()
+    result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    assert result.notes == [f"backfilled {BACKFILL_DAYS} days (1 failed)"]
+    assert store.kv_get(BACKFILL_MARKER) == "2026-11-14"
+
+
+# ── expected financial reports ───────────────────────────────────────────
+
+EXPECTED = [
+    {"kapTitle": "AKTİF YATIRIM BANKASI A.Ş.", "ruleTypeTerm": "9 Aylık", "startDate": "01.10.2026",
+     "endDate": "19.11.2026", "stockCode": "AFB, AKTIF", "subject": "Finansal Rapor", "year": 2026},
+    {"kapTitle": "TÜRK HAVA YOLLARI A.O.", "ruleTypeTerm": "9 Aylık", "startDate": "01.10.2026",
+     "endDate": "24.11.2026", "stockCode": None, "subject": "Finansal Rapor", "year": 2026},
+    {"kapTitle": "BİLİNMEYEN A.Ş.", "ruleTypeTerm": "9 Aylık", "startDate": "01.10.2026",
+     "endDate": "30.11.2026", "stockCode": None, "subject": "Finansal Rapor", "year": 2026},
+    {"kapTitle": "ATLAS MENKUL KIYMETLER YATIRIM ORTAKLIĞI A.Ş.", "ruleTypeTerm": "45. Hafta",
+     "startDate": "11.11.2026", "endDate": "16.11.2026", "stockCode": "ATLAS", "subject": "Haftalık Rapor", "year": 2026},
+]
+
+
+def test_expected_body_is_the_site_shape() -> None:
+    body = expected_body(date(2026, 11, 14), date(2026, 12, 31))
+    assert body["startDate"] == "2026-11-14" and body["endDate"] == "2026-12-31"
+    assert body["memberTypes"] == ["IGS"] and body["subjects"] == []
+
+
+def test_expected_reports_become_estimated_earnings_on_the_deadline() -> None:
+    events, unmatched = parse_kap_expected(
+        EXPECTED, title_codes={title_key("TÜRK HAVA YOLLARI A.O."): ["THYAO"]}, fetched_at=FETCHED
+    )
+    by = {e.symbol: e for e in events}
+    assert set(by) == {"AFB.IS", "AKTIF.IS", "THYAO.IS"}  # weekly fund report skipped, unknown title skipped
+    assert unmatched == 1
+    thy = by["THYAO.IS"]
+    assert thy.type == "earnings" and thy.status == "estimated" and thy.date == date(2026, 11, 24)
+    assert thy.fields["source_kind"] == "kap_expected_report" and thy.fields["period"] == "9 Aylık"
+    assert thy.fields["deadline"] == "2026-11-24" and thy.fields["window_start"] == "2026-10-01"
+    assert thy.sources[0].provider == "corp.kap_expected"
+
+
+def test_known_title_codes_are_learned_from_stored_disclosures(store: MarketsStore, kap_payload: bytes) -> None:
+    store.upsert_corp_events(_events(kap_payload))
+    codes = known_title_codes(store, date(2026, 11, 14))
+    assert any("THYAO" in v for v in codes.values())
+    assert all(not code.endswith(".IS") for v in codes.values() for code in v)
+
+
+def test_expected_collector_posts_a_60_day_window_and_stores_events(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    fake = FakeFetcher(json.dumps(EXPECTED).encode("utf-8"))
+    result = asyncio.run(KapExpectedReportsCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    (call,) = fake.calls
+    assert call["url"] == KAP_EXPECTED_URL
+    assert call["json_body"]["startDate"] == "2026-11-14" and call["json_body"]["endDate"] == "2027-01-13"
+    assert result.items == 2  # AFB + AKTIF; THYAO and the unknown title have no stored code here
+    assert result.notes == ["2 expected reports had no known stock code"]
+    stored = store.query_corp(date(2026, 11, 1), date(2026, 12, 31), types=["earnings"], symbols=["AKTIF.IS"])
+    assert [e.status for e in stored] == ["estimated"]
