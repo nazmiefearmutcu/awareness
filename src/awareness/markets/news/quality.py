@@ -91,6 +91,7 @@ class QualityVerdict:
 class _Rules:
     clickbait_title: tuple[re.Pattern[str], ...]
     clickbait_summary: tuple[re.Pattern[str], ...]
+    roundup_title: tuple[re.Pattern[str], ...]
     mega_caps: frozenset[str]
     key_countries: frozenset[str]
 
@@ -108,6 +109,7 @@ def load_rules(path: Path) -> _Rules:
     return _Rules(
         clickbait_title=_compile(clickbait.get("title") or []),
         clickbait_summary=_compile(clickbait.get("summary") or []),
+        roundup_title=_compile(data.get("roundup") or []),
         mega_caps=frozenset(str(x).upper() for x in data.get("mega_cap_equities") or []),
         key_countries=frozenset(str(x).upper() for x in data.get("key_countries") or []),
     )
@@ -251,6 +253,10 @@ class QualityGate:
         score = _clamp(sum(delta for _, delta in components))
         label, cap_reasons = _capped_label(score, item, finance_relevance)
         reasons.extend(cap_reasons)
+        if label != "low" and any(p.search(item.title or "") for p in self._rules.roundup_title):
+            # Newsletters, podcasts and headline round-ups are not a story of their own.
+            label = "low"
+            reasons.append("roundup_cap")
         if (
             publisher.kind in _OFFICIAL_KINDS
             and publisher.tier == 1

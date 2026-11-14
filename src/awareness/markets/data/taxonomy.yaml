@@ -132,17 +132,17 @@ topics:
 # (title hit -0.5, body hit -0.2 per class).
 negative:
   sports:
-    aliases: [football, soccer, basketball, tennis, cricket, champions league, premier league, la liga, nba, nfl, mlb, world cup, olympics, goalkeeper, striker, transfer window, league match, football match, futbol, basketbol, maç, şampiyonlar ligi, super lig, süper lig]
+    aliases: [football, soccer, basketball, tennis, cricket, champions league, premier league, la liga, nba, nfl, mlb, world cup, olympics, goalkeeper, striker, transfer window, league match, football match, futbol, basketbol, maç, şampiyonlar ligi, super lig, süper lig, real madrid, barcelona, manchester united, galatasaray, fenerbahçe, fenerbahce, beşiktaş, besiktas, trabzonspor, teknik direktör, teknik direktor, milli takım, milli takim, transfer teklifi, transfer dönemi, formula 1, grand prix, uefa, fifa, tff]
   celebrity:
     aliases: [celebrity, celebrities, red carpet, oscars, grammy, grammys, emmy, emmys, golden globes, actress, reality star, paparazzi, dating rumors, celebrity wedding, celebrity divorce, ünlü, magazin, evlilik, boşanma, bosanma]
   entertainment:
-    aliases: [box office, movie, movies, album, concert, netflix series, tv show, season finale, trailer, sinema, dizi, konser, albüm]
+    aliases: [box office, movie, movies, album, concert, netflix series, tv show, season finale, trailer, sinema, dizi, konser, albüm, spotify wrapped, spotify özeti, playstation, video game, video oyunu, gta 6]
   lifestyle:
-    aliases: [recipe, recipes, fashion week, horoscope, horoscopes, travel tips, skincare, workout, yoga, burç, burc, yemek tarifi, moda]
+    aliases: [recipe, recipes, fashion week, horoscope, horoscopes, travel tips, skincare, workout, yoga, burç, burc, yemek tarifi, moda, metrekarelik ev, yeni bir hayat kurdu, tatil önerileri]
   weather:
     aliases: [weather, forecast rain, snowfall, heatwave, thunderstorm, hava durumu, yağmur, yagmur, kar yağışı, kar yagisi]
   crime_local:
-    aliases: [stabbed, stabbing, arrested, murder, murdered, shooting, shot dead, gunman, robbery, burglary, traffic accident, car crash, cinayet, tutuklandı, tutuklandi, gözaltı, gozalti, yaralandı, yaralandi, bıçaklandı, bicaklandi, silahlı saldırı, silahli saldiri, hırsızlık, hirsizlik]
+    aliases: [stabbed, stabbing, arrested, murder, murdered, shooting, shot dead, gunman, robbery, burglary, traffic accident, car crash, cinayet, tutuklandı, tutuklandi, gözaltı, gozalti, yaralandı, yaralandi, bıçaklandı, bicaklandi, silahlı saldırı, silahli saldiri, hırsızlık, hirsizlik, baskın, baskin, kaçakçılık, kacakcilik, operasyon düzenlendi]
 
 horizon:
   # Market-moving, live language -> intraday.

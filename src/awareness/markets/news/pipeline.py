@@ -37,6 +37,7 @@ from awareness.markets.store import MarketsStore
 log = logging.getLogger(__name__)
 
 FILTER_ENTITY_TYPES = {"equity", "crypto", "fx", "commodity", "index"}
+FLOOR_EVIDENCE_TYPES = {"equity", "crypto", "commodity", "index", "central_bank"}
 SALIENT = 0.6  # title mention, or repeated body mentions
 FINANCE_FEED_CATEGORIES = {
     "markets", "economy", "earnings", "business", "crypto", "central_bank", "rates",
@@ -45,7 +46,7 @@ FINANCE_FEED_CATEGORIES = {
 EXCERPT_CHARS = 400
 # Bump when entity/taxonomy/sentiment/quality rules change: the service then re-enriches the
 # recent window once at startup so stored items follow the current rules.
-NLP_VERSION = "2026-11-08.11"
+NLP_VERSION = "2026-11-14.1"
 
 
 # ── component protocols (implemented in nlp/, news/quality.py, news/cluster.py) ──
@@ -569,10 +570,12 @@ class NewsPipeline:
             countries = [e.id for e in entities if e.type == "country" and e.salience >= 0.5]
             topics = list(getattr(tax, "topics", []) or [])
             asset_classes = list(getattr(tax, "asset_classes", []) or [])
-            market_evidence = bool(
-                topics
-                or asset_classes
-                or any(e.type in FILTER_ENTITY_TYPES or e.type == "central_bank" for e in entities)
+            # Content evidence for the finance-feed floor: a topic, or a finance entity the story is
+            # about (salient and confident). Asset classes are not evidence (feed hints and loose
+            # patterns set them), and neither are currencies (an amount in TL or dollars).
+            market_evidence = bool(topics) or any(
+                (e.type in FLOOR_EVIDENCE_TYPES) and e.salience >= SALIENT and e.confidence >= 0.8
+                for e in entities
             )
             d.item = d.item.model_copy(
                 update={

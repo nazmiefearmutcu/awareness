@@ -5,6 +5,7 @@
 #
 # clickbait.title   : checked against the item title (clickbait/promo penalty, -25).
 # clickbait.summary : checked against the summary as well (subset of the title list).
+# roundup           : newsletters, podcasts and headline round-ups; capped at low (roundup_cap).
 # mega_cap_equities : equity ids that count as a salient anchor for importance (+10).
 # key_countries     : ISO-2 country ids that count as a salient anchor for importance (+10).
 
@@ -38,6 +39,16 @@ clickbait:
     - "the next (nvidia|amazon|tesla)"
     - "\\bsoar(ing)? \\d{2,}%"
     - "\\bbuy (now(?!,? pay)|before)\\b"
+    # Personal-finance service journalism (not market news)
+    - "save on (your )?taxes"
+    - "workplace (investment|retirement) account"
+    - '\b(your|my) (401\(k\)|ira|roth ira)\b'
+    # Turkish SEO question headlines
+    - 'açıklandı mı\??'
+    - 'ne zaman (açıklanacak|yatacak|yayımlanacak|yayınlanacak|belli olacak|ödenecek)'
+    - '\b(düşecek|yükselecek|artacak|azalacak|artırır|gelecek) m[iı]\b'
+    - '\bkaç (tl|lira) olacak\b'
+    - '\bnasıl hesaplanır\b'
   summary:
     - "millionaire"
     - "could make you rich"
@@ -73,3 +84,14 @@ key_countries:
   - GB
   - DE
   - TR
+
+roundup:
+  - '\(podcast\)'
+  - '\bpodcast:'
+  - '^odd lots:'
+  - '\bnewsletter\b'
+  - '^by the way:'
+  - 'headlines you may have missed'
+  - '^(morning|evening|daily|weekly) (briefing|wrap|digest)\b'
+  - 'gündemi\s*-\s*\d{1,2} \w+ \d{4}'
+  - '^günün özeti'

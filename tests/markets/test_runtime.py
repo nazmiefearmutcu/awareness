@@ -63,6 +63,8 @@ class FakeLinker:
             out.append(EntityRef(type="equity", id="NVDA", name="Nvidia", confidence=0.95, salience=1.0))
         if "Fed" in title:
             out.append(EntityRef(type="central_bank", id="FED", name="Federal Reserve", confidence=0.95, salience=1.0))
+        if "lira" in title.lower():
+            out.append(EntityRef(type="fx", id="TRY", name="Turkish lira", confidence=0.9, salience=0.9))
             out.append(EntityRef(type="country", id="US", name="United States", confidence=0.7, salience=0.5))
         return out
 
@@ -85,8 +87,10 @@ class FakeTaxonomy:
             return FakeTax(finance_relevance=0.05)
         if "greenhouse" in title.lower():  # a soft feature: no topic, no asset class, no finance entity
             return FakeTax(finance_relevance=0.3)
-        if "holding" in title.lower():  # a company the linker does not know: asset class only
+        if "holding" in title.lower() or "lira" in title.lower():  # no topic; at most an asset-class hint
             return FakeTax(asset_classes=["equities"], finance_relevance=0.3)
+        if "nvidia plans" in title.lower():  # no topic, but a salient finance entity (NVDA)
+            return FakeTax(finance_relevance=0.3)
         topics = ["earnings"] if "earnings" in title.lower() else ["central_bank"] if "Fed" in title else []
         return FakeTax(asset_classes=["equities"], topics=topics)
 
@@ -213,14 +217,20 @@ def test_finance_feed_floor_needs_market_evidence(markets_settings: MarketsSetti
             [
                 _raw(11, "University greenhouse project grows herbs", "cnbc", categories=["economy"]),
                 _raw(12, "Acme Holding plans a new plant", "cnbc", categories=["economy"]),
+                _raw(14, "Nvidia plans a new plant", "cnbc", categories=["economy"]),
+                _raw(15, "Pensioner rebuilds life on 5,000 lira a month", "cnbc", categories=["economy"]),
             ]
         )
     )
     by_title = {i.title: i for i in items}
     # No topic, asset class or finance entity: the economy feed alone does not lift it to 0.5.
     assert by_title["University greenhouse project grows herbs"].finance_relevance == pytest.approx(0.3)
-    # Some market evidence (an asset class) keeps the recall-gap floor for an unknown company.
-    assert by_title["Acme Holding plans a new plant"].finance_relevance == pytest.approx(0.5)
+    # An asset-class hint is not content evidence: no floor.
+    assert by_title["Acme Holding plans a new plant"].finance_relevance == pytest.approx(0.3)
+    # A salient, confident finance entity is evidence: the recall-gap floor applies.
+    assert by_title["Nvidia plans a new plant"].finance_relevance == pytest.approx(0.5)
+    # A currency mention (an amount in lira) is not evidence either.
+    assert by_title["Pensioner rebuilds life on 5,000 lira a month"].finance_relevance == pytest.approx(0.3)
 
 
 def test_feed_can_opt_out_of_the_finance_feed_floor(markets_settings: MarketsSettings, store: MarketsStore) -> None:

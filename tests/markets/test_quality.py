@@ -520,3 +520,34 @@ def test_tier4_promo_platforms_never_reach_the_default_view() -> None:
     r = gate.evaluate(item(prn, "Nvidia Announces Financial Results for Third Quarter Fiscal 2027"), prn,
                       now=now, finance_relevance=0.9)
     assert r.label in ("standard", "low") and r.label != "premium"
+
+
+# ── round-ups, personal finance, Turkish SEO questions ────────────────────
+
+
+@pytest.mark.parametrize("title", [
+    "Odd Lots: Wall Street and the Post-Huang Nvidia Era (Podcast)",
+    "By The Way: Headlines You May Have Missed",
+    "The Bottom Line newsletter: Nvidia will never be the same",
+    "Ekonomi ve siyaset gündemi- 14 Kasım 2026",
+])
+def test_roundups_are_capped_at_low(title: str) -> None:
+    verdict = evaluate(make_item(title=title), make_publisher(tier=1))
+    assert verdict.label == "low"
+    assert "roundup_cap" in verdict.reasons
+
+
+@pytest.mark.parametrize("title", [
+    "Gram altın artacak mı?",
+    "2026 Spotify Wrapped açıklandı mı? Spotify özeti ne zaman yayımlanacak",
+    "Juice your growth and save on taxes in this workplace investment account",
+])
+def test_seo_and_personal_finance_titles_take_the_clickbait_penalty(title: str) -> None:
+    verdict = evaluate(make_item(title=title), make_publisher())
+    assert "clickbait:-25" in verdict.reasons
+
+
+def test_a_plain_market_headline_is_not_a_roundup_or_clickbait() -> None:
+    verdict = evaluate(make_item(title="Merkez Bankası faizi sabit tuttu"), make_publisher())
+    assert "roundup_cap" not in verdict.reasons
+    assert "clickbait:-25" not in verdict.reasons
