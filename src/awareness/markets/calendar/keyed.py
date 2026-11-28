@@ -17,6 +17,7 @@ import csv
 import io
 import json
 import math
+import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -100,9 +101,18 @@ def _integer(value: Any) -> int | None:
     return int(number) if number is not None and number.is_integer() else None
 
 
+_SHARE_CLASS = re.compile(r"^([A-Z0-9]+)\.([A-Z])$")
+
+
 def _symbol(value: Any) -> str | None:
+    """Upper-case symbol in the store convention: share classes use ``-`` (``BRK.B`` -> ``BRK-B``),
+    while BIST codes keep their ``.IS`` suffix (``THYAO.IS`` stays as it is)."""
     text = _text(value)
-    return text.upper().replace(".", "-") if text else None
+    if text is None:
+        return None
+    upper = text.upper()
+    share = _SHARE_CLASS.match(upper)
+    return f"{share.group(1)}-{share.group(2)}" if share else upper
 
 
 def _drop_none(fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -237,7 +247,8 @@ def _finnhub_rows(payload: Any, key: str, url: str) -> list[dict[str, Any]]:
 def parse_finnhub_earnings(payload: Any, *, fetched_at: datetime, url: str) -> list[CorpEvent]:
     """``calendar/earnings`` payload -> earnings events. ``epsActual`` present means reported.
 
-    Finnhub earnings rows carry no company name, so ``company`` is the ticker (see the report's concerns).
+    Finnhub earnings rows carry no company name, so ``company`` is left blank (""): the ticker is never stored
+    as a company name. ``corp_merge`` keeps the first non-empty company, so a later provider's real name fills it.
     """
     provider = _provider(FINNHUB_PROVIDER, url, fetched_at)
     events: list[CorpEvent] = []
@@ -255,7 +266,7 @@ def parse_finnhub_earnings(payload: Any, *, fetched_at: datetime, url: str) -> l
                 id=corp_event_id("earnings", symbol, report_date),
                 type="earnings",
                 symbol=symbol,
-                company=symbol,
+                company="",
                 date=report_date,
                 time_of_day=hour if hour in FINNHUB_TIME_OF_DAY else "unknown",
                 status="reported" if eps_actual is not None else "scheduled",
@@ -275,7 +286,8 @@ def parse_finnhub_earnings(payload: Any, *, fetched_at: datetime, url: str) -> l
 
 
 def parse_finnhub_ipos(payload: Any, *, fetched_at: datetime, url: str) -> list[CorpEvent]:
-    """``calendar/ipo`` payload -> ipo events. Unmapped or blank statuses default to ``scheduled``."""
+    """``calendar/ipo`` payload -> ipo events. Statuses are mapped by ``FINNHUB_IPO_STATUS``; a blank or unmapped
+    status skips the row, because the model has no "unknown" status and no status is guessed."""
     provider = _provider(FINNHUB_PROVIDER, url, fetched_at)
     events: list[CorpEvent] = []
     for row in _finnhub_rows(payload, "ipoCalendar", url):
@@ -283,9 +295,11 @@ def parse_finnhub_ipos(payload: Any, *, fetched_at: datetime, url: str) -> list[
         ipo_date = parse_us_date(row.get("date"))
         if company is None or ipo_date is None:
             continue
+        status = FINNHUB_IPO_STATUS.get((_text(row.get("status")) or "").lower())
+        if status is None:
+            continue
         symbol = _symbol(row.get("symbol"))
         exchange = _text(row.get("exchange"))
-        raw_status = (_text(row.get("status")) or "").lower()
         events.append(
             CorpEvent(
                 id=corp_event_id("ipo", symbol, ipo_date, company),
@@ -294,7 +308,7 @@ def parse_finnhub_ipos(payload: Any, *, fetched_at: datetime, url: str) -> list[
                 company=company,
                 exchange=exchange,
                 date=ipo_date,
-                status=FINNHUB_IPO_STATUS.get(raw_status, "scheduled"),
+                status=status,
                 fields=_drop_none(
                     {
                         "price": _number(row.get("price")),

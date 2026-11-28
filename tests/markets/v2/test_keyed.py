@@ -9,10 +9,12 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from awareness.markets.calendar.corporate import corp_event_id
@@ -21,6 +23,7 @@ from awareness.markets.calendar.keyed import (
     AlphaVantageCalendarCollector,
     FinnhubCalendarCollector,
     _alphavantage_error,
+    _symbol,
     parse_alphavantage_earnings,
     parse_alphavantage_ipos,
     parse_finnhub_earnings,
@@ -28,7 +31,7 @@ from awareness.markets.calendar.keyed import (
 )
 from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
-from awareness.markets.http import FetchError, FetchResult
+from awareness.markets.http import Fetcher, FetchError, FetchResult
 from awareness.markets.scheduler import V2_FACTORIES
 from awareness.markets.store import MarketsStore
 
@@ -462,3 +465,120 @@ async def test_alphavantage_and_finnhub_merge_into_one_row(tmp_path: Path) -> No
     assert merged.fields["eps_actual"] == 1.1
     assert merged.fields["eps_estimate"] == 1.0
     assert merged.fields["field_sources"]["eps_actual"] == "finnhub"
+
+
+# ── review fixes: key never logged, symbol convention, company and IPO status ──
+
+AIV_FINNHUB_PAYLOAD = {
+    "earningsCalendar": [
+        {
+            "date": "2026-11-30",
+            "epsActual": 1.1,
+            "epsEstimate": 1.0,
+            "hour": "bmo",
+            "quarter": 3,
+            "revenueActual": None,
+            "revenueEstimate": None,
+            "symbol": "AIV",
+            "year": 2026,
+        }
+    ]
+}
+
+
+async def test_request_log_never_carries_the_key(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """httpx logs each request URL at INFO with its query string; the key must not reach any log record."""
+    caplog.set_level(logging.DEBUG)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text='{"ipoCalendar": []}'))
+    fetcher = Fetcher(_settings(tmp_path), transport=transport)
+    try:
+        await fetcher.get(
+            "https://finnhub.io/api/v1/calendar/ipo",
+            params={"from": "2026-11-22", "to": "2026-12-29", "token": KEY},
+        )
+    finally:
+        await fetcher.aclose()
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+    assert not logging.getLogger("httpcore").isEnabledFor(logging.INFO)
+    assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("thyao.is", "THYAO.IS"),
+        ("THYAO.IS", "THYAO.IS"),
+        ("BRK.B", "BRK-B"),
+        ("BRK-B", "BRK-B"),
+        ("bf.b", "BF-B"),
+        ("  aapl ", "AAPL"),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_symbol_convention(raw: str | None, expected: str | None) -> None:
+    assert _symbol(raw) == expected
+
+
+def test_bist_and_share_class_symbols_survive_the_parsers() -> None:
+    text = (
+        "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\n"
+        "THYAO.IS,Turk Hava Yollari AO,2026-12-10,2026-09-30,1.0,TRY,\n"
+        "BRK.B,Berkshire Hathaway Inc,2026-12-11,2026-09-30,1.0,USD,\n"
+    )
+    events = parse_alphavantage_earnings(text, fetched_at=NOW, url=AV_SHOWN)
+    assert [e.symbol for e in events] == ["THYAO.IS", "BRK-B"]
+    assert events[0].id == corp_event_id("earnings", "THYAO.IS", date(2026, 12, 10))
+
+    finnhub = parse_finnhub_earnings(
+        {"earningsCalendar": [{"date": "2026-12-10", "symbol": "THYAO.IS", "hour": "", "epsActual": None}]},
+        fetched_at=NOW,
+        url="https://finnhub.io/x",
+    )
+    assert finnhub[0].symbol == "THYAO.IS"
+    assert finnhub[0].id == corp_event_id("earnings", "THYAO.IS", date(2026, 12, 10))
+
+
+def test_finnhub_earnings_never_store_the_ticker_as_company() -> None:
+    events = parse_finnhub_earnings(json.loads(FH_EARNINGS_TEXT), fetched_at=NOW, url="https://finnhub.io/x")
+    assert events
+    assert all(e.company == "" for e in events)
+    assert all(e.company != e.symbol for e in events)
+
+
+async def test_finnhub_first_then_alphavantage_fills_the_company(tmp_path: Path) -> None:
+    """Finnhub stores AIV without a name; a later Alpha Vantage run supplies the real company name."""
+    finnhub_http = FakeFetcher(_fh_handler(json.dumps(AIV_FINNHUB_PAYLOAD), json.dumps({"ipoCalendar": []})))
+    ctx = _ctx(tmp_path, finnhub_http, finnhub_api_key=KEY, alphavantage_api_key=KEY)
+    await FinnhubCalendarCollector().run(ctx)
+    before = ctx.store.get_corp(corp_event_id("earnings", "AIV", date(2026, 11, 30)))
+    assert before is not None
+    assert before.company == ""
+
+    ctx.http = FakeFetcher(_av_handler(AV_EARNINGS_CSV, AV_IPO_CSV))  # type: ignore[assignment]
+    await AlphaVantageCalendarCollector().run(ctx)
+    merged = ctx.store.get_corp(corp_event_id("earnings", "AIV", date(2026, 11, 30)))
+    assert merged is not None
+    assert merged.company == "APARTMENT INVESTMENT AND MANAGEMENT COMPANY"
+    assert merged.status == "reported"
+    assert {ref.provider for ref in merged.sources} == {"alphavantage", "finnhub"}
+
+
+def test_finnhub_ipo_blank_or_unmapped_status_is_skipped_not_guessed() -> None:
+    def row(name: str, status: str | None) -> dict[str, Any]:
+        item: dict[str, Any] = {"date": "2026-12-05", "exchange": "NASDAQ", "name": name, "symbol": None}
+        if status is not None:
+            item["status"] = status
+        return item
+
+    payload = {
+        "ipoCalendar": [
+            row("Blank Status Co", ""),
+            row("Odd Status Co", "rescheduled"),
+            row("Missing Status Co", None),
+            row("Known Co", "Priced"),
+        ]
+    }
+    events = parse_finnhub_ipos(payload, fetched_at=NOW, url="https://finnhub.io/x")
+    assert [e.company for e in events] == ["Known Co"]
+    assert events[0].status == "priced"
