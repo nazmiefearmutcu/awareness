@@ -270,6 +270,9 @@ FINRA_HEADER = ["Date", "Symbol", "ShortVolume", "ShortExemptVolume", "TotalVolu
 FINRA_TIME = time(21, 0, tzinfo=UTC)  # indicator ts = trade date at 21:00 UTC
 FINRA_DAY_PREFIX = "finra.day:"
 FINRA_ABSENT_STATUSES = frozenset({403, 404})  # no file for that day: a normal "absent", not a failure
+# A session's file is not requested before this time on its trade date (or any later time). Probing earlier
+# would count publication lag as refusals in HostGuard's finra-daily scope.
+FINRA_PUBLISH_UTC = time(23, 0, tzinfo=UTC)
 FINRA_RECENT_SESSIONS = 5
 FINRA_BACKFILL_PER_RUN = 15
 FINRA_BACKFILL_TARGET = 120  # trading days to hold before backfill stops
@@ -407,16 +410,22 @@ def _day_markers(store: Any) -> dict[date, dict[str, Any]]:
     return markers
 
 
+def finra_file_expected(day: date, now: datetime) -> bool:
+    """True once ``day``'s file should be published (``FINRA_PUBLISH_UTC`` on that day or any later moment)."""
+    return now.astimezone(UTC) >= datetime.combine(day, FINRA_PUBLISH_UTC)
+
+
 def select_finra_days(
     sessions: Sequence[date], markers: Mapping[date, Mapping[str, Any]], *, stored_total: int
 ) -> list[date]:
     """Sessions to fetch this run, oldest first.
 
-    ``sessions`` is newest first. The recent window is retried until stored (absent days included). Older
-    sessions are attempted once: any marker (stored or absent) excludes them, and the backfill stops when
-    ``stored_total`` plus the selected days reaches the target.
+    ``sessions`` is newest first. Every session is attempted once: a marker (stored or absent) is final and
+    excludes the day from both the recent window and the backfill. A 403/404 is never re-probed, so an
+    unpublished day cannot accumulate HostGuard refusals across runs. The backfill stops when ``stored_total``
+    plus the selected days reaches the target.
     """
-    selected = [d for d in sessions[:FINRA_RECENT_SESSIONS] if markers.get(d, {}).get("status") != "stored"]
+    selected = [d for d in sessions[:FINRA_RECENT_SESSIONS] if d not in markers]
     budget = max(0, min(FINRA_BACKFILL_PER_RUN, FINRA_BACKFILL_TARGET - stored_total))
     for day in sessions[FINRA_RECENT_SESSIONS:]:
         if budget <= 0:
@@ -429,8 +438,9 @@ def select_finra_days(
 
 
 class FinraShortVolumeCollector:
-    """FINRA daily short sale volume: the last 5 sessions not yet stored, then up to 15 older sessions per run
-    until 120 stored trading days exist. A 403/404 is an absent day (holiday or not yet published)."""
+    """FINRA daily short sale volume: the last 5 sessions not yet checked, then up to 15 older sessions per run
+    until 120 stored trading days exist. Sessions are requested only after ``FINRA_PUBLISH_UTC``. A 403/404 is
+    an absent day (holiday or not yet published) and is recorded as final."""
 
     name = "sent.finra_shvol"
     interval_s = 21600
@@ -439,7 +449,11 @@ class FinraShortVolumeCollector:
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         now = ctx.now().astimezone(UTC)
         today = now.date()
-        sessions = trading_days_back(today, lookback_days=FINRA_LOOKBACK_CALENDAR_DAYS)
+        sessions = [
+            d
+            for d in trading_days_back(today, lookback_days=FINRA_LOOKBACK_CALENDAR_DAYS)
+            if finra_file_expected(d, now)
+        ]
         markers = _day_markers(ctx.store)
         stored_total = sum(1 for m in markers.values() if m.get("status") == "stored")
         selected = select_finra_days(sessions, markers, stored_total=stored_total)

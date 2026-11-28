@@ -372,6 +372,30 @@ def test_finra_absent_days_are_not_a_failure(tmp_path: Path) -> None:
     assert any("absent" in note for note in result.notes)
 
 
+def test_finra_unpublished_today_is_not_requested_before_publish_time(tmp_path: Path) -> None:
+    # NOW is 12:00 UTC on 2026-11-29: today's file is not expected yet, so it is never probed (a 403 here
+    # would be publication lag counted as a refusal). Repeated runs must not change that.
+    ctx = _ctx(tmp_path, FakeFetcher(lambda url: FetchError(url, 403, "Access Denied")))
+    for _ in range(3):
+        asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    probed = [u for u, _ in ctx.http.calls]
+    assert not any(u.endswith("CNMSshvol20261129.txt") for u in probed)
+    assert ctx.store.kv_get("finra.day:2026-11-29") is None
+
+
+def test_finra_absent_days_are_final_across_runs(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path, FakeFetcher(lambda url: FetchError(url, 403, "Access Denied")))
+    # first run probes the recent sessions and marks them absent
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    marked = {d for d, m in pos._day_markers(ctx.store).items() if m.get("status") == "absent"}
+    assert date(2026, 11, 27) in marked
+    second = FakeFetcher(lambda url: FetchError(url, 403, "Access Denied"))
+    ctx.http = second
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    probed_days = {u.rsplit("CNMSshvol", 1)[1][:8] for u, _ in second.calls}
+    assert not {d.strftime("%Y%m%d") for d in marked} & probed_days
+
+
 def test_finra_host_cooling_down_stops_the_run(tmp_path: Path) -> None:
     http = FakeFetcher(
         lambda url: HostCoolingDown(url, "cdn.finra.org", NOW + timedelta(hours=6), "3 refusals")
