@@ -17,6 +17,7 @@ from awareness.markets.calendar.sec_ipo import (
     SecIpoCollector,
     advance,
     daily_index_url,
+    expire_stale,
     is_excluded_name,
     is_spac_name,
     load_deals,
@@ -139,6 +140,18 @@ def test_rw_wd_is_not_a_registration_withdrawal() -> None:
     assert "RW WD" in _read("20261124")
 
 
+def test_rw_withdrawal_for_company_named_wd_is_kept() -> None:
+    text = (
+        "Description:  Daily Index\n"
+        "Form Type   Company Name      CIK\n"
+        "---------------------------------\n"
+        "RW  WD Partners Inc                 1999001     20261110    edgar/data/1999001/x.txt\n"
+        "RW WD            Acme Corp          1999002     20261110    edgar/data/1999002/y.txt\n"
+    )
+    rows = parse_daily_index(text)
+    assert [(r.form, r.company, r.cik) for r in rows] == [("RW", "WD Partners Inc", 1999001)]
+
+
 def test_parse_ignores_header_and_malformed_lines() -> None:
     text = (
         "Description:  Daily Index\n"
@@ -213,41 +226,26 @@ def test_stage_transitions_across_days() -> None:
     assert (yesway.stage, yesway.stage_date) == ("priced", date(2026, 11, 23))
 
 
-def test_amendments_update_same_deal_and_pricing_keeps_unseen_flag() -> None:
-    # Anthropic: S-1/A on 11-02 (original filed before the window), then 424B4 on 11-19.
+def test_orphan_amendment_and_its_pricing_open_no_deal() -> None:
+    # Anthropic: S-1/A on 11-02 with the original filed before the window, then 424B4 on 11-19. The amendment
+    # date must not be presented as a filing date, so no deal (and no calendar event) is opened.
     deals = _apply_days(["20261102", "20261119"])
-    anthropic = deals[2130357]
-    assert anthropic.stage == "priced"
-    assert anthropic.stage_date == date(2026, 11, 19)
-    assert anthropic.first_filed == date(2026, 11, 2)
-    assert anthropic.amended_at == date(2026, 11, 2)
-    assert anthropic.original_filing_seen is False
+    assert 2130357 not in deals
 
 
-def test_amendment_without_original_opens_deal_flagged_unseen() -> None:
+def test_amendment_without_original_opens_no_deal() -> None:
     row = IndexRow(
         form="S-1/A", company="Example Holdings Inc", cik=999001, filed=date(2026, 11, 5), file_name="x"
     )
     deals: dict[int, Deal] = {}
-    deal = advance(deals, row)
-    assert deal is not None
-    assert deal.original_filing_seen is False
-    assert deal.first_filed == date(2026, 11, 5)
-    later = IndexRow(
-        form="S-1/A", company="Example Holdings Inc", cik=999001, filed=date(2026, 11, 12), file_name="y"
-    )
-    assert advance(deals, later) is deal
-    assert deal.amended_at == date(2026, 11, 12)
-    assert advance(deals, later) is None  # same amendment date again: no change
+    assert advance(deals, row) is None
+    assert deals == {}
+    assert advance(deals, IndexRow("RW", "Example Holdings Inc", 999001, date(2026, 11, 9), "z")) is None
 
 
-def test_withdrawal_after_amendment_only_deal() -> None:
+def test_withdrawal_after_amendment_only_deal_is_not_tracked() -> None:
     deals = _apply_days(["20261105", "20261123", "20261124"])
-    sobr = deals[1425627]
-    assert sobr.stage == "withdrawn"
-    assert sobr.stage_date == date(2026, 11, 23)
-    assert sobr.amended_at == date(2026, 11, 5)
-    assert sobr.original_filing_seen is False
+    assert 1425627 not in deals  # SOBR: S-1/A and RW only, original not in the window
 
 
 def test_non_ipo_pricing_is_skipped() -> None:
@@ -290,6 +288,29 @@ def test_excluded_names_never_become_deals() -> None:
     names = {d.company for d in deals.values()}
     assert not any("ETF" in n or "TRUST" in n.upper() for n in names)
     assert all(not is_excluded_name(n) for n in names)
+
+
+def test_new_registration_supersedes_stale_pending_deal_and_pricing_follows() -> None:
+    deals: dict[int, Deal] = {}
+    closed: list[Deal] = []
+    assert advance(deals, IndexRow("S-1", "Old Filer Inc", 6, date(2025, 1, 10), "f1")) is not None
+    created = advance(deals, IndexRow("S-1", "Old Filer Inc", 6, date(2026, 6, 1), "f2"), closed)
+    assert created is not None and created.first_filed == date(2026, 6, 1)
+    assert [(c.first_filed, c.stage, c.closed_reason) for c in closed] == [
+        (date(2025, 1, 10), "closed", "superseded")
+    ]
+    priced = advance(deals, IndexRow("424B4", "Old Filer Inc", 6, date(2026, 7, 1), "f3"))
+    assert priced is not None and priced.stage == "priced" and priced.stage_date == date(2026, 7, 1)
+
+
+def test_pending_deal_older_than_lookback_is_closed_stale() -> None:
+    deals: dict[int, Deal] = {}
+    advance(deals, IndexRow("S-1", "Lapsed Corp", 7, date(2025, 1, 10), "f"))
+    assert expire_stale(deals, date(2026, 1, 10)) == []  # exactly 365 days: still pending
+    closed = expire_stale(deals, date(2026, 1, 11))
+    assert [(d.cik, d.stage, d.closed_reason) for d in closed] == [(7, "closed", "stale")]
+    assert expire_stale(deals, date(2026, 2, 1)) == []  # already closed
+    assert advance(deals, IndexRow("424B4", "Lapsed Corp", 7, date(2026, 7, 1), "g")) is None
 
 
 def test_registration_is_idempotent_while_filed() -> None:
@@ -340,6 +361,7 @@ async def test_collector_walks_fixture_days_and_writes_stage_events(make_ctx) ->
     assert eastern.fields["form"] == "424B4"
     assert eastern.fields["spac"] is False
     assert eastern.fields["first_filed"] == "2026-11-02"
+    assert eastern.fields["listed_issuer"] is True  # present in the ticker reference
     assert eastern.sources and eastern.sources[0].provider == "sec"
     assert (
         eastern.sources[0].url == "https://www.sec.gov/Archives/edgar/data/2013320/0001493152-26-053278.txt"
@@ -348,6 +370,7 @@ async def test_collector_walks_fixture_days_and_writes_stage_events(make_ctx) ->
 
     kartoon = ctx.store.get_corp(corp_event_id("ipo", None, date(2026, 11, 5), "cik:2160422"))
     assert kartoon is not None and kartoon.fields["spac"] is True and kartoon.symbol is None
+    assert kartoon.fields["listed_issuer"] is False
     assert kartoon.status == "filed"
 
 

@@ -4,14 +4,18 @@ The IPO calendar cannot come from Nasdaq while it refuses this client, so the pi
 from the EDGAR daily index (``daily-index/<YYYY>/QTR<q>/form.<YYYYMMDD>.idx``). One deal per issuer CIK:
 
 * ``filed``: ``S-1`` / ``F-1`` (first registration). Amendments ``S-1/A`` / ``F-1/A`` keep the latest amendment
-  date in ``fields.amended_at``. An amendment with no tracked original filing opens the deal with the
-  amendment's date and ``fields.original_filing_seen=False`` (the original predates the processed window).
+  date in ``fields.amended_at``. An amendment with no tracked registration opens NO deal: its date is an
+  amendment date, not a filing date, and the original registration predates the processed window.
 * ``priced``: ``424B4`` or ``424B1`` for a CIK whose S-1/F-1 was filed in the last 365 days. Other 424B
   forms, and 424B1/424B4 with no tracked registration, are not IPO pricing and are skipped.
 * ``withdrawn``: ``RW`` for a CIK whose deal is still ``filed``. ``RW WD`` is a different form and is ignored.
+* ``closed``: a pending deal that is superseded by a new registration more than 365 days after its first
+  filing (``closed_reason="superseded"``) or that was never priced within 365 days (``"stale"``). Closed
+  deals are emitted with status ``unconfirmed`` so the calendar does not show them as live.
 
 Exclusions: names containing ``Trust``, ``Fund`` or ``ETF`` are dropped. SPACs (names ending in
-``Acquisition Corp`` / ``Acquisition Corporation``) are kept with ``fields.spac=True``.
+``Acquisition Corp`` / ``Acquisition Corporation``) are kept with ``fields.spac=True``. Issuers present in the
+SEC ticker reference are kept with ``fields.listed_issuer=True`` (the event still carries the ticker).
 
 The parsers and the stage rules are pure. The collector walks the business days from the last processed day
 (kv ``sec_ipo.last_day``), capped per run, and keeps each deal's state in kv ``sec_ipo.deal:<cik>``.
@@ -23,11 +27,11 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from awareness.markets.calendar.corp_merge import merge_corp_event
+from awareness.markets.calendar.corp_merge import upsert_merged
 from awareness.markets.calendar.corporate import corp_event_id
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError, HostCoolingDown
@@ -56,6 +60,9 @@ PRICING_FORMS = frozenset({"424B4", "424B1"})
 WITHDRAWAL_FORMS = frozenset({"RW"})
 TRACKED_FORMS = REGISTRATION_FORMS | AMENDMENT_FORMS | PRICING_FORMS | WITHDRAWAL_FORMS
 
+CLOSED_STAGE = "closed"
+CLOSED_STATUS = "unconfirmed"  # a CorpEvent status: no pricing confirmed for a deal that is no longer live
+
 # Within one day, registrations are applied before amendments, pricing and withdrawals.
 _FORM_ORDER = {
     **dict.fromkeys(REGISTRATION_FORMS, 0),
@@ -66,7 +73,10 @@ _FORM_ORDER = {
 
 _EXCLUDED_NAME_RE = re.compile(r"\b(Trust|Fund|ETF)\b", re.IGNORECASE)
 _SPAC_NAME_RE = re.compile(r"Acquisition Corp(oration)?\.?$", re.IGNORECASE)
-_RW_WD_RE = re.compile(r"RW\s+WD\s")  # "RW WD" is a withdrawal-of-request form, not a registration withdrawal
+# The form column is padded to a fixed width, so the form ends at the first gap of two or more spaces. A single
+# space inside the form token (``RW WD``) is part of the form, so ``RW WD`` and ``RW  WD Partners`` differ.
+# The header's "Company Name" offset is not used: real rows start the company further right than the header.
+_FORM_GAP_RE = re.compile(r"^(\S+(?: \S+)?)\s{2,}(\S.*)$")
 
 
 @dataclass(frozen=True)
@@ -98,7 +108,7 @@ class Deal:
     filing_url: str
     amended_at: date | None = None
     spac: bool = False
-    original_filing_seen: bool = True
+    closed_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -112,7 +122,7 @@ class Deal:
             "filing_url": self.filing_url,
             "amended_at": self.amended_at.isoformat() if self.amended_at else None,
             "spac": self.spac,
-            "original_filing_seen": self.original_filing_seen,
+            "closed_reason": self.closed_reason,
         }
 
     @classmethod
@@ -128,7 +138,7 @@ class Deal:
             filing_url=str(raw["filing_url"]),
             amended_at=date.fromisoformat(str(raw["amended_at"])) if raw.get("amended_at") else None,
             spac=bool(raw.get("spac")),
-            original_filing_seen=bool(raw.get("original_filing_seen", True)),
+            closed_reason=str(raw["closed_reason"]) if raw.get("closed_reason") else None,
         )
 
 
@@ -145,14 +155,12 @@ def daily_index_url(day: date) -> str:
     return DAILY_INDEX_URL.format(year=day.year, quarter=(day.month - 1) // 3 + 1, ymd=day.strftime("%Y%m%d"))
 
 
-def _split_form_and_company(rest: str) -> tuple[str, str] | None:
-    """``"RW            Acme Corp"`` -> ``("RW", "Acme Corp")``. ``RW WD`` (a different form) gives ``None``."""
-    if _RW_WD_RE.match(rest):
+def _split_form_and_company(head: str) -> tuple[str, str] | None:
+    """``"RW  WD Partners Inc"`` -> ``("RW", "WD Partners Inc")``; ``"RW WD     Acme"`` -> ``("RW WD", "Acme")``."""
+    match = _FORM_GAP_RE.match(head)
+    if match is None:
         return None
-    tokens = rest.split(None, 1)
-    if len(tokens) < 2:
-        return None
-    return tokens[0], tokens[1].strip()
+    return match.group(1), match.group(2).strip()
 
 
 def parse_daily_index(text: str) -> list[IndexRow]:
@@ -174,14 +182,14 @@ def parse_daily_index(text: str) -> list[IndexRow]:
         parts = line.rsplit(None, 3)
         if len(parts) != 4:
             continue
-        rest, cik_text, date_text, file_name = parts
+        head, cik_text, date_text, file_name = parts
         if not cik_text.isdigit():
             continue
         try:
             filed = datetime.strptime(date_text, "%Y%m%d").date()
         except ValueError:
             continue
-        split = _split_form_and_company(rest)
+        split = _split_form_and_company(head)
         if split is None:
             continue
         form, company = split
@@ -191,19 +199,21 @@ def parse_daily_index(text: str) -> list[IndexRow]:
     return rows
 
 
-def _new_deal(row: IndexRow, *, original_seen: bool, amended_at: date | None = None) -> Deal:
+def _event_id(row: IndexRow) -> str:
+    return corp_event_id("ipo", None, row.filed, f"cik:{row.cik}")
+
+
+def _new_deal(row: IndexRow) -> Deal:
     return Deal(
         cik=row.cik,
-        event_id=corp_event_id("ipo", None, row.filed, f"cik:{row.cik}"),
+        event_id=_event_id(row),
         company=row.company,
         first_filed=row.filed,
         stage="filed",
         stage_date=row.filed,
         form=row.form,
         filing_url=row.url,
-        amended_at=amended_at,
         spac=is_spac_name(row.company),
-        original_filing_seen=original_seen,
     )
 
 
@@ -215,23 +225,29 @@ def _set_stage(deal: Deal, stage: str, row: IndexRow) -> Deal:
     return deal
 
 
-def _register(deals: dict[int, Deal], row: IndexRow) -> Deal | None:
+def _register(deals: dict[int, Deal], row: IndexRow, closed: list[Deal] | None) -> Deal | None:
     deal = deals.get(row.cik)
-    event_id = corp_event_id("ipo", None, row.filed, f"cik:{row.cik}")
-    if deal is not None and (deal.stage == "filed" or deal.event_id == event_id):
-        return None  # the same pending deal (or this registration already applied); the first date stays
-    new = _new_deal(row, original_seen=True)
+    if deal is not None and deal.event_id == _event_id(row):
+        return None  # this registration is already applied
+    if deal is not None and deal.stage == "filed":
+        if (row.filed - deal.first_filed).days <= PRICING_LOOKBACK_DAYS:
+            return None  # the same pending cycle: the first filing date stays
+        # A pending deal older than the lookback can no longer be priced: close it, then start the new cycle.
+        if closed is not None:
+            closed.append(replace(deal, stage=CLOSED_STAGE, closed_reason="superseded"))
+    new = _new_deal(row)
     deals[row.cik] = new
     return new
 
 
 def _amend(deals: dict[int, Deal], row: IndexRow) -> Deal | None:
+    """Amendments only update a tracked pending deal. An amendment with no tracked registration opens nothing."""
     deal = deals.get(row.cik)
-    if deal is None:
-        new = _new_deal(row, original_seen=False, amended_at=row.filed)
-        deals[row.cik] = new
-        return new
-    if deal.stage != "filed" or (deal.amended_at is not None and deal.amended_at >= row.filed):
+    if (
+        deal is None
+        or deal.stage != "filed"
+        or (deal.amended_at is not None and deal.amended_at >= row.filed)
+    ):
         return None
     deal.amended_at = row.filed
     return deal
@@ -253,12 +269,15 @@ def _withdraw(deals: dict[int, Deal], row: IndexRow) -> Deal | None:
     return _set_stage(deal, "withdrawn", row)
 
 
-def advance(deals: dict[int, Deal], row: IndexRow) -> Deal | None:
-    """Apply one index row to the deal state. Returns the deal when its state changed, else ``None``."""
+def advance(deals: dict[int, Deal], row: IndexRow, closed: list[Deal] | None = None) -> Deal | None:
+    """Apply one index row to the deal state. Returns the deal when its state changed, else ``None``.
+
+    Deals superseded by this row are appended to ``closed`` (when given) so the caller can persist them.
+    """
     if is_excluded_name(row.company):
         return None
     if row.form in REGISTRATION_FORMS:
-        return _register(deals, row)
+        return _register(deals, row, closed)
     if row.form in AMENDMENT_FORMS:
         return _amend(deals, row)
     if row.form in PRICING_FORMS:
@@ -268,15 +287,27 @@ def advance(deals: dict[int, Deal], row: IndexRow) -> Deal | None:
     return None
 
 
-def deal_event(deal: Deal, *, symbol: str | None, fetched_at: datetime) -> CorpEvent:
+def expire_stale(deals: dict[int, Deal], today: date) -> list[Deal]:
+    """Close pending deals whose registration is older than the pricing lookback. Returns the closed deals."""
+    closed: list[Deal] = []
+    for deal in deals.values():
+        if deal.stage == "filed" and (today - deal.first_filed).days > PRICING_LOOKBACK_DAYS:
+            deal.stage = CLOSED_STAGE
+            deal.closed_reason = "stale"
+            closed.append(deal)
+    return closed
+
+
+def deal_event(deal: Deal, *, symbol: str | None, listed: bool, fetched_at: datetime) -> CorpEvent:
     """The corporate event for one deal's current stage. ``date`` is the stage date."""
+    closed = deal.stage == CLOSED_STAGE
     return CorpEvent(
         id=deal.event_id,
         type="ipo",
         symbol=symbol,
         company=deal.company,
         date=deal.stage_date,
-        status=deal.stage,  # type: ignore[arg-type]
+        status=CLOSED_STATUS if closed else deal.stage,  # type: ignore[arg-type]
         fields={
             "cik": deal.cik,
             "form": deal.form,
@@ -284,22 +315,37 @@ def deal_event(deal: Deal, *, symbol: str | None, fetched_at: datetime) -> CorpE
             "amended_at": deal.amended_at.isoformat() if deal.amended_at else None,
             "spac": deal.spac,
             "first_filed": deal.first_filed.isoformat(),
-            "original_filing_seen": deal.original_filing_seen,
+            "listed_issuer": listed,
+            "closed_reason": deal.closed_reason,
         },
         sources=[ProviderRef(provider=PROVIDER, url=deal.filing_url, fetched_at=fetched_at, basis="native")],
         updated_at=fetched_at,
     )
 
 
-def persist_deal(store: MarketsStore, deal: Deal, *, symbol: str | None, fetched_at: datetime) -> None:
-    """Merge the deal's event into the store (same id = same deal) and save its kv state.
+def _write_event(store: MarketsStore, event: CorpEvent) -> None:
+    """Merge-on-write, then pin the stage date and status on the stored row.
 
-    ``corp_merge.merge_corp_event`` applies the field, source and status rules, but the event keeps the stage
-    date: ``upsert_merged`` would keep the first-filed date, and a calendar must show the pricing date.
+    ``upsert_merged`` keeps the stored (first-filed) date and never weakens a status, so the stage date and a
+    closed status are applied by re-validating the merged row rather than by copying fields onto it.
     """
-    event = deal_event(deal, symbol=symbol, fetched_at=fetched_at)
-    merged = merge_corp_event(store.get_corp(event.id), event)
-    store.upsert_corp_events([merged.model_copy(update={"date": event.date})])
+    upsert_merged(store, [event])
+    stored = store.get_corp(event.id)
+    if stored is None or (stored.date == event.date and stored.status == event.status):
+        return
+    final = CorpEvent.model_validate({**stored.model_dump(), "date": event.date, "status": event.status})
+    store.upsert_corp_events([final])
+
+
+def persist_deal(store: MarketsStore, deal: Deal, *, issuer: SecIssuer | None, fetched_at: datetime) -> None:
+    """Write the deal's event (same id = same deal) and save its kv state."""
+    event = deal_event(
+        deal,
+        symbol=issuer.ticker if issuer is not None else None,
+        listed=issuer is not None,
+        fetched_at=fetched_at,
+    )
+    _write_event(store, event)
     store.kv_set(f"{DEAL_KEY_PREFIX}{deal.cik}", deal.to_dict())
 
 
@@ -336,11 +382,6 @@ def _last_done(store: MarketsStore) -> date | None:
         return None
 
 
-def _symbol(issuers: Mapping[int, SecIssuer], cik: int) -> str | None:
-    issuer = issuers.get(cik)
-    return issuer.ticker if issuer is not None else None
-
-
 def _apply_day(
     store: MarketsStore,
     deals: dict[int, Deal],
@@ -348,22 +389,25 @@ def _apply_day(
     rows: Iterable[IndexRow],
     fetched_at: datetime,
 ) -> tuple[int, int]:
-    """Apply one day's rows and persist each changed deal. Returns (deals written, pricing rows skipped)."""
+    """Apply one day's rows and persist each changed deal. Returns (events written, pricing rows skipped)."""
     changed: dict[int, Deal] = {}
+    closed: list[Deal] = []
     skipped = 0
     for row in _ordered(rows):
         if row.form in PRICING_FORMS and row.cik not in deals and not is_excluded_name(row.company):
             skipped += 1
-        deal = advance(deals, row)
+        deal = advance(deals, row, closed)
         if deal is not None:
             changed[deal.cik] = deal
+    for old in closed:  # before the new deal of the same CIK, so the kv state ends on the current deal
+        persist_deal(store, old, issuer=issuers.get(old.cik), fetched_at=fetched_at)
     for deal in changed.values():
-        persist_deal(store, deal, symbol=_symbol(issuers, deal.cik), fetched_at=fetched_at)
-    return len(changed), skipped
+        persist_deal(store, deal, issuer=issuers.get(deal.cik), fetched_at=fetched_at)
+    return len(changed) + len(closed), skipped
 
 
 class SecIpoCollector:
-    """SEC daily-index IPO pipeline: filed -> priced / withdrawn, one event per deal."""
+    """SEC daily-index IPO pipeline: filed -> priced / withdrawn / closed, one event per deal."""
 
     name = COLLECTOR_NAME
     interval_s = INTERVAL_S
@@ -376,7 +420,8 @@ class SecIpoCollector:
         self.max_days_per_run = max_days_per_run
 
     async def run(self, ctx: CollectorContext) -> CollectorResult:
-        today = ctx.now().astimezone(UTC).date()
+        now = ctx.now()
+        today = now.astimezone(UTC).date()
         store = ctx.store
         last_done = _last_done(store)
         start = last_done + timedelta(days=1) if last_done else today - timedelta(days=self.backfill_days)
@@ -411,6 +456,14 @@ class SecIpoCollector:
 
         if error is not None and days_with_index == 0:
             raise error  # nothing was reachable this run: the scheduler records the provider as failing
+        stale = expire_stale(deals, today)
+        for deal in stale:
+            persist_deal(store, deal, issuer=issuers.get(deal.cik), fetched_at=now)
+        written += len(stale)
+        if stale:
+            notes.append(
+                f"sec_ipo: {len(stale)} pending deals older than {PRICING_LOOKBACK_DAYS} days closed"
+            )
         if skipped_pricing:
             notes.append(f"sec_ipo: {skipped_pricing} 424B1/424B4 without a tracked S-1/F-1 were skipped")
         if cursor is not None:
@@ -425,6 +478,7 @@ __all__ = [
     "advance",
     "daily_index_url",
     "deal_event",
+    "expire_stale",
     "is_excluded_name",
     "is_spac_name",
     "load_deals",
