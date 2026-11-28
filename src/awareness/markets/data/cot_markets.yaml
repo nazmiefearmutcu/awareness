@@ -1,0 +1,102 @@
+# CFTC Commitments of Traders markets tracked by awareness.markets (v2 spec §7.2).
+#
+# Keys are the short symbols used in indicator ids (cot.<KEY>.net, cot.<KEY>.net_pct_oi).
+# contract_market_code is the CFTC code in the "cftc_contract_market_code" field, verified
+# on 2026-11-29 against publicreporting.cftc.gov (futures-only rows, latest report 2026-11-17).
+#
+# report: tff (Traders in Financial Futures), disagg (Disaggregated), legacy.
+# group:  the primary trader group whose net position is the headline value.
+#         tff: lev_money (leveraged funds), asset_mgr, dealer
+#         disagg: m_money (managed money), prod_merc (producer/merchant)
+#         legacy: noncomm, comm
+markets:
+  ES:
+    name: E-mini S&P 500
+    report: tff
+    contract_market_code: "13874A"
+    group: lev_money
+  NQ:
+    name: E-mini Nasdaq-100
+    report: tff
+    contract_market_code: "209742"
+    group: lev_money
+  RTY:
+    name: E-mini Russell 2000
+    report: tff
+    contract_market_code: "239742"
+    group: lev_money
+  ZN:
+    name: 10-Year U.S. Treasury Note
+    report: tff
+    contract_market_code: "043602"
+    group: lev_money
+  ZB:
+    name: U.S. Treasury Bond
+    report: tff
+    contract_market_code: "020601"
+    group: lev_money
+  ZT:
+    name: 2-Year U.S. Treasury Note
+    report: tff
+    contract_market_code: "042601"
+    group: lev_money
+  6E:
+    name: Euro FX
+    report: tff
+    contract_market_code: "099741"
+    group: lev_money
+  6J:
+    name: Japanese Yen
+    report: tff
+    contract_market_code: "097741"
+    group: lev_money
+  6B:
+    name: British Pound
+    report: tff
+    contract_market_code: "096742"
+    group: lev_money
+  6C:
+    name: Canadian Dollar
+    report: tff
+    contract_market_code: "090741"
+    group: lev_money
+  6A:
+    name: Australian Dollar
+    report: tff
+    contract_market_code: "232741"
+    group: lev_money
+  BTC:
+    name: Bitcoin (CME)
+    report: tff
+    contract_market_code: "133741"
+    group: lev_money
+  ETH:
+    name: Ether (CME)
+    report: tff
+    contract_market_code: "146021"
+    group: lev_money
+  CL:
+    name: WTI Crude Oil
+    report: disagg
+    contract_market_code: "067651"
+    group: m_money
+  NG:
+    name: Henry Hub Natural Gas
+    report: disagg
+    contract_market_code: "023651"
+    group: m_money
+  GC:
+    name: Gold
+    report: disagg
+    contract_market_code: "088691"
+    group: m_money
+  SI:
+    name: Silver
+    report: disagg
+    contract_market_code: "084691"
+    group: m_money
+  HG:
+    name: Copper
+    report: disagg
+    contract_market_code: "085692"
+    group: m_money
