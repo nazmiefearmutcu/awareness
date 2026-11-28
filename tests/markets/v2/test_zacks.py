@@ -241,6 +241,16 @@ class FakeHttp:
         return FetchResult(url=url, status=200, content=outcome.encode("utf-8"), headers={}, fetched_at=NOW)
 
 
+class FakeSleep:
+    """Records every pause the collector asks for instead of waiting."""
+
+    def __init__(self) -> None:
+        self.calls: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.calls.append(seconds)
+
+
 def _ctx(tmp_path: Path, http: FakeHttp) -> CollectorContext:
     settings = MarketsSettings(data_dir=tmp_path / "m", autostart_runner=False, sentiment_backend="lexicon")
     return CollectorContext(
@@ -277,7 +287,7 @@ def test_collector_run_walks_business_days_and_stores_events(tmp_path: Path) -> 
         {PAST_DAY: _load("zacks_2026-11-25.js"), FUTURE_DAY: _load("zacks_2026-12-02.js")}, default=EMPTY
     )
     ctx = _ctx(tmp_path, http)
-    result = asyncio.run(ZacksEarningsCollector().run(ctx))
+    result = asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(ctx))
 
     expected = _business_days(NOW.date())
     assert len(http.calls) == len(expected)
@@ -289,12 +299,23 @@ def test_collector_run_walks_business_days_and_stores_events(tmp_path: Path) -> 
     assert ntap is not None and ntap.status == "scheduled"
 
 
+def test_collector_awaits_at_least_one_second_between_day_requests(tmp_path: Path) -> None:
+    http = FakeHttp({PAST_DAY: _load("zacks_2026-11-25.js")}, default=EMPTY)
+    sleep = FakeSleep()
+    asyncio.run(ZacksEarningsCollector(sleep=sleep).run(_ctx(tmp_path, http)))
+
+    # one pause before every request except the first, each at least 1.0 s
+    assert len(sleep.calls) == len(http.calls) - 1
+    assert len(sleep.calls) > 0
+    assert all(gap >= 1.0 for gap in sleep.calls)
+
+
 def test_collector_partial_day_failure_is_a_note(tmp_path: Path) -> None:
     http = FakeHttp(
         {PAST_DAY: FetchError("u", 503, "down"), FUTURE_DAY: _load("zacks_2026-12-02.js")},
         default=EMPTY,
     )
-    result = asyncio.run(ZacksEarningsCollector().run(_ctx(tmp_path, http)))
+    result = asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(_ctx(tmp_path, http)))
     assert result.items == 45
     assert any(note.startswith("2026-11-25") for note in result.notes)
 
@@ -309,7 +330,7 @@ def test_three_consecutive_failures_stop_the_run_early(tmp_path: Path) -> None:
         },
         default=EMPTY,
     )
-    result = asyncio.run(ZacksEarningsCollector().run(_ctx(tmp_path, http)))
+    result = asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(_ctx(tmp_path, http)))
     assert len(http.calls) == 4  # 11-25 ok, then three failing business days, then stop
     assert result.items == 51
     assert any("stopped" in note for note in result.notes)
@@ -318,7 +339,7 @@ def test_three_consecutive_failures_stop_the_run_early(tmp_path: Path) -> None:
 def test_all_days_failing_raises_fetch_error(tmp_path: Path) -> None:
     http = FakeHttp({}, default=None)
     with pytest.raises(FetchError):
-        asyncio.run(ZacksEarningsCollector().run(_ctx(tmp_path, http)))
+        asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(_ctx(tmp_path, http)))
     assert len(http.calls) == 3
 
 

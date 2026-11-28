@@ -30,11 +30,13 @@ symbol or company, and rows of an unknown cell count, are skipped.
 
 from __future__ import annotations
 
+import asyncio
 import calendar
 import html
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -52,6 +54,9 @@ _PAGE_SIZE = 500
 _LOOKBACK_DAYS = 3
 _LOOKAHEAD_DAYS = 45
 _MAX_CONSECUTIVE_FAILURES = 3
+ZACKS_MIN_GAP_S = (
+    1.0  # brief cap: at most 1 request per second; the Fetcher's 0.4 s host pacing alone is too fast
+)
 
 _NULL_TEXT = {"", "--", "-", "NA", "N/A"}
 _PAYLOAD_RE = re.compile(r"^\s*window\.app_data\s*=\s*(\{.*\})\s*;?\s*$", re.DOTALL)
@@ -208,11 +213,14 @@ def _window(today: date) -> list[date]:
 
 
 class ZacksEarningsCollector:
-    """Zacks earnings calendar, one request per business day, sequential (the Fetcher paces the host)."""
+    """Zacks earnings calendar, one request per business day, sequential with at least ``ZACKS_MIN_GAP_S`` between them."""
 
     name = "corp.zacks"
     interval_s = 3600 * 3
     lock_group: str | None = "corp"
+
+    def __init__(self, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
+        self._sleep = sleep
 
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         today = ctx.now().astimezone(UTC).date()
@@ -220,8 +228,12 @@ class ZacksEarningsCollector:
         events: list[CorpEvent] = []
         succeeded = 0
         consecutive_failures = 0
+        requested = False
         for day in _window(today):
             url = zacks_url(day)
+            if requested:
+                await self._sleep(ZACKS_MIN_GAP_S)
+            requested = True
             try:
                 result = await ctx.http.get(url, profile="bot")
                 events.extend(
