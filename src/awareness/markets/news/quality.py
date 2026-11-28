@@ -65,6 +65,13 @@ _TOPIC_WEIGHTS: dict[str, int] = {
     "product_launch": 5,
 }
 _DEFAULT_TOPIC_WEIGHT = 4
+# Thresholds chosen on the held-out split (training_report.json): P(offtopic) >= 0.6 is offtopic with precision
+# 0.83, >= 0.85 with 0.93; P(promo) needs >= 0.8 for precision >= 0.8 (rules catch most promo already).
+LEARNED_REJECT = 0.85  # learned P(offtopic) at/above which a non-official item is rejected
+LEARNED_CAP = 0.6  # learned P(offtopic) at/above which an item is at most "low"
+LEARNED_PROMO_CAP = 0.8  # learned P(opinion_promo + auto_generated) at/above which an item is at most "low"
+PREMIUM_LEARNED_MARKET = 0.6  # premium needs learned market relevance at least this high
+NON_FINANCE_LEARNED_OVERRIDE = 0.5  # learned market relevance that overrides the keyword non_finance reject
 _MAX_CORROBORATION_POINTS = 15
 _MAX_CORROBORATION_IMPORTANCE = 20
 _FUTURE_TOLERANCE = timedelta(days=1)
@@ -240,14 +247,26 @@ class QualityGate:
         corroboration: int = 1,
         timestamp_source: Literal["feed", "article", "fetched"] = "feed",
         content_type_hint: str | None = None,
+        corroborated_with_substance: bool = False,
+        auto_generated: bool = False,
     ) -> QualityVerdict:
-        """Gate one enriched item. ``item`` must already carry publisher fields and entities."""
+        """Gate one enriched item. ``item`` must already carry publisher fields and entities.
+
+        v2 inputs carried on the item: ``substance`` (full | summary | headline), ``relevance`` (learned
+        model output, may be empty), ``origin_publisher`` (syndicated origin). ``corroborated_with_substance``
+        says another member of the item's story has real substance (a headline-only tier 1-2 item may then be
+        shown with that member's summary). ``auto_generated`` comes from the origin detector.
+        """
         now_utc = _as_utc(now)
         content_type = self.classify_content_type(item, publisher, content_type_hint)
 
         rejects = self._hard_rejects(
             item, publisher, now_utc, finance_relevance, timestamp_source, content_type
         )
+        learned = item.relevance or {}
+        offtopic = float(learned.get("offtopic") or 0.0)
+        if not rejects and learned and offtopic >= LEARNED_REJECT and (publisher is None or publisher.kind not in _OFFICIAL_KINDS):
+            rejects = [f"learned_offtopic:{offtopic:.2f}"]
         if rejects:
             return QualityVerdict(
                 score=0.0, label="rejected", reasons=rejects,
@@ -283,10 +302,59 @@ class QualityGate:
             label = "standard"
             reasons.append("official_floor")
         label = self._tier_cap(label, publisher, item, content_type, reasons)
+        label = self._v2_caps(label, item, publisher, corroboration, corroborated_with_substance, auto_generated, reasons)
         return QualityVerdict(
             score=score, label=label, reasons=reasons,
             content_type=content_type, hard_reject=False,
         )
+
+    @staticmethod
+    def _v2_caps(  # noqa: PLR0912 - every branch is a separate, explainable rule
+        label: QualityLabel,
+        item: NewsItem,
+        publisher: Publisher,
+        corroboration: int,
+        corroborated_with_substance: bool,
+        auto_generated: bool,
+        reasons: list[str],
+    ) -> QualityLabel:
+        """Substance contract, learned relevance, syndication and link caps (spec v2 §4.1)."""
+        order = {"low": 1, "standard": 2, "premium": 3}
+
+        def cap(to: QualityLabel, reason: str) -> None:
+            nonlocal label
+            if order.get(label, 0) > order[to]:
+                label = to
+                reasons.append(reason)
+
+        official = publisher.kind in _OFFICIAL_KINDS
+        if item.origin_publisher:
+            cap("low", f"syndicated:{item.origin_publisher}")
+        if auto_generated:
+            cap("low", "auto_generated")
+        learned = item.relevance or {}
+        if learned and not official:
+            if float(learned.get("offtopic") or 0.0) >= LEARNED_CAP:
+                cap("low", f"learned_offtopic:{float(learned['offtopic']):.2f}")
+            if float(learned.get("promo") or 0.0) >= LEARNED_PROMO_CAP:
+                cap("low", f"learned_promo:{float(learned['promo']):.2f}")
+        substance = item.substance
+        if substance == "headline" and not official:
+            if publisher.tier <= 2 and corroborated_with_substance:
+                cap("standard", "substance:headline_corroborated")
+            else:
+                cap("low", "substance:headline")
+        if label == "premium":
+            deep = substance is None or substance == "full" or (substance == "summary" and official and publisher.tier == 1)
+            if not deep:  # substance None = item not enriched by the v2 pipeline (legacy rows): no depth rule
+                cap("standard", "premium_needs_depth")
+            elif learned and float(learned.get("market") or 0.0) < PREMIUM_LEARNED_MARKET and not official:
+                cap("standard", f"premium_needs_market_relevance:{float(learned.get('market') or 0.0):.2f}")
+            elif publisher.tier > 2 and corroboration < 3 and not official:
+                cap("standard", "premium_needs_tier_or_corroboration")
+        if item.url.startswith("https://news.google.com/"):
+            cap("standard", "unresolved_link")
+        return label
 
     @staticmethod
     def _tier_cap(
@@ -345,10 +413,12 @@ class QualityGate:
         if len(title) < 20:
             reasons.append("title_too_short")
         kind = publisher.kind if publisher is not None else None
+        learned_market = float((item.relevance or {}).get("market") or 0.0)
         if (
             finance_relevance < 0.25
             and kind not in _OFFICIAL_KINDS
             and item.content_type != "social"
+            and learned_market < NON_FINANCE_LEARNED_OVERRIDE  # keyword recall gaps (SAP job cuts) are not rejected
         ):
             reasons.append("non_finance")
         if kind == "community" and finance_relevance < 0.5:
