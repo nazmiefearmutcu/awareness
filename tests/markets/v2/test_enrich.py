@@ -159,6 +159,32 @@ def test_clean_summary_removes_turkish_trailing_stub() -> None:
     assert cleaned == "Borsa İstanbul günü yükselişle tamamladı ve bankacılık endeksi öne çıktı."
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Stocks rose as the dollar eased and bond yields continued",
+        "The rally in regional bank shares has continued.",
+        "Analysts said the new capital rules leave investors wanting to read more.",
+        "Shoppers kept spending through the holidays, and the retail rebound has continued",
+        "The company said it will continue reading the filings before deciding on the bid.",
+    ],
+)
+def test_real_sentences_ending_in_continued_or_read_more_are_kept(summary: str) -> None:
+    assert clean_summary(summary, TITLE) == summary
+
+
+@pytest.mark.parametrize(
+    ("summary", "expected"),
+    [
+        ("Central bank kept rates on hold and flagged cuts next year… continued", "Central bank kept rates on hold and flagged cuts next year"),
+        ("Central bank kept rates on hold and flagged cuts next year [...] continue reading", "Central bank kept rates on hold and flagged cuts next year"),
+        ("Central bank kept rates on hold and flagged cuts next year ... Read more", "Central bank kept rates on hold and flagged cuts next year"),
+    ],
+)
+def test_marker_gated_stubs_are_still_removed(summary: str, expected: str) -> None:
+    assert clean_summary(summary, "Central bank holds") == expected
+
+
 @pytest.mark.parametrize("item", _feed_items(), ids=lambda item: item["publisher_id"])
 def test_real_feed_boilerplate_items(item: dict[str, Any]) -> None:
     cleaned = clean_summary(item["summary"], item["title"])

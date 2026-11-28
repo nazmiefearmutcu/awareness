@@ -45,14 +45,21 @@ _POST_TAIL_RE = re.compile(
     r"(?:\s*Visit\b[^.]{0,200}\.)?",
     re.IGNORECASE | re.DOTALL,
 )
+# Feed artifact: a bare "Continued" glued in front of the footer. It is only a stub because of the footer.
+_CONTINUED_BEFORE_FOOTER_RE = re.compile(r"\bContinued\s+(?=The post\b)", re.IGNORECASE)
 
 # Trailing stubs; Turkish forms use explicit dotless-i / dotted-I classes so re.I cannot confuse them.
+# "read more", "continue reading" and "continued" are only stubs when an ellipsis / [...] marker precedes them
+# or when they are the whole string; a bare trailing word in a real sentence is content and must be kept.
+_STUB_MARKER_RE = r"(?:\s*(?:\u2026|\.\.\.|\[\u2026\]|\[\.\.\.\]))"
 _TRAILING_STUB_RE = re.compile(
-    r"(?:\s*(?:\u2026|\.\.\.|\[\u2026\]|\[\.\.\.\]))?\s*"
-    r"(?:read\s+more|continue\s+reading|click\s+here|subscribe\s+to\s+read|continued"
+    r"(?:^\s*(?:read\s+more|continue\s+reading)"
+    rf"|{_STUB_MARKER_RE}\s*(?:read\s+more|continue\s+reading|continued)"
+    rf"|(?:read\s+more|continue\s+reading|continued){_STUB_MARKER_RE}"
+    rf"|(?:{_STUB_MARKER_RE})?\s*(?:click\s+here|subscribe\s+to\s+read"
     r"|devam[\u0131iI\u0130]?\s+i[\u00e7c\u00c7C]in\s+t[\u0131iI\u0130]klay[\u0131iI\u0130]n"
     r"|haberin\s+devam[\u0131iI\u0130]"
-    r"|detaylar\s+haberimizde)\W*$",
+    r"|detaylar\s+haberimizde))\W*$",
     re.IGNORECASE,
 )
 _ELLIPSIS_TAIL_RE = re.compile(r"(?:\[\s*(?:\u2026|\.\.\.)\s*\]|\u2026|\.\.\.)\s*$")
@@ -114,7 +121,7 @@ def _content_words(text: str) -> set[str]:
 
 def _strip_noise(text: str) -> str:
     """Remove feed footers and trailing stubs, collapse whitespace. May return ``""``."""
-    value = _POST_TAIL_RE.sub(" ", text)
+    value = _POST_TAIL_RE.sub(" ", _CONTINUED_BEFORE_FOOTER_RE.sub("", text))
     value = _FEED_TAGLINE_RE.sub("", _WS_RE.sub(" ", value).strip())
     while True:
         previous = value
