@@ -490,18 +490,26 @@ async def test_request_log_never_carries_the_key(tmp_path: Path, caplog: pytest.
     """httpx logs each request URL at INFO with its query string; during a keyed run the key must not reach any
     log record, and the logger levels are left as they were."""
     caplog.set_level(logging.DEBUG)
+    # Another test may have run the service's logging setup, which quiets httpx to WARNING; make sure httpx
+    # logs its request line here so the scrubber is actually exercised (restored by monkeypatch-free finally).
+    httpx_logger = logging.getLogger("httpx")
+    previous_level = httpx_logger.level
+    httpx_logger.setLevel(logging.INFO)
     levels_before = {name: logging.getLogger(name).level for name in ("httpx", "httpcore")}
     transport = httpx.MockTransport(lambda request: httpx.Response(200, text='{"ipoCalendar": []}'))
     fetcher = Fetcher(_settings(tmp_path), transport=transport)
     try:
         await FinnhubCalendarCollector().run(_ctx(tmp_path, fetcher, finnhub_api_key=KEY))  # type: ignore[arg-type]
+        levels_after = {name: logging.getLogger(name).level for name in ("httpx", "httpcore")}
     finally:
         await fetcher.aclose()
+        httpx_logger.setLevel(previous_level)
+    assert levels_after == levels_before
     assert any(record.name == "httpx" for record in caplog.records)  # the request was logged, then scrubbed
     assert any("token=***" in record.getMessage() for record in caplog.records)
     assert KEY not in caplog.text
     assert all(KEY not in record.getMessage() for record in caplog.records)
-    assert {name: logging.getLogger(name).level for name in ("httpx", "httpcore")} == levels_before
+
     assert not logging.getLogger("httpx").filters  # the scrubber is removed after the run
 
 
