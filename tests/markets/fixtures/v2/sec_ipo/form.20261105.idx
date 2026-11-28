@@ -1,0 +1,32 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 5, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+424B1            DTE Electric Co                                               28385       20261105    edgar/data/28385/0001193125-26-450053.txt                                                
+424B1            DTE Electric Securitization Funding III LLC                   2151176     20261105    edgar/data/2151176/0001193125-26-450053.txt                                                
+424B4            Janus Living, Inc.                                            2100805     20261105    edgar/data/2100805/0001104659-26-123373.txt                                                
+F-1              Guitar Group Ltd                                              2127447     20261105    edgar/data/2127447/0001185185-26-005201.txt                                                
+F-1/A            707 Cayman Holdings Ltd.                                      2018222     20261105    edgar/data/2018222/0001493152-26-050177.txt                                                
+RW               CID Holdco, Inc.                                              2033770     20261105    edgar/data/2033770/0001213900-26-116211.txt                                                
+S-1              Holvek Technologies Corp                                      2161470     20261105    edgar/data/2161470/0002161470-26-000002.txt                                                
+S-1              Kartoon Studios Acquisition Corp                              2160422     20261105    edgar/data/2160422/0001104659-26-123104.txt                                                
+S-1/A            American Ventures Acquisition Corp. I                         2111009     20261105    edgar/data/2111009/0001213900-26-116032.txt                                                
+S-1/A            LIS Technologies Inc                                          1973276     20261105    edgar/data/1973276/0001493152-26-050287.txt                                                
+S-1/A            MED-X, INC.                                                   1620704     20261105    edgar/data/1620704/0001477932-26-006714.txt                                                
+S-1/A            NON INVASIVE MONITORING SYSTEMS INC /FL/                      720762      20261105    edgar/data/720762/0001493152-26-050023.txt                                                
+S-1/A            Ocean Power Technologies, Inc.                                1378140     20261105    edgar/data/1378140/0001493152-26-050261.txt                                                
+S-1/A            Rezera Inc.                                                   2141583     20261105    edgar/data/2141583/0001104659-26-122953.txt                                                
+S-1/A            SOBR Safe, Inc.                                               1425627     20261105    edgar/data/1425627/0001477932-26-006693.txt                                                
+1-A POS          Doroni Aerospace, Inc.                                        1890225     20261105    edgar/data/1890225/0001683168-26-008318.txt                                                
+1-A POS          Wellstreet Realty, Inc.                                       2041878     20261105    edgar/data/2041878/0001493152-26-050192.txt                                                
+1-A-W            Doroni Aerospace, Inc.                                        1890225     20261105    edgar/data/1890225/0001683168-26-008317.txt                                                
+10-12B/A         Biointra, Corp                                                2053365     20261105    edgar/data/2053365/0002053365-26-000007.txt                                                
+10-K             Galaxy Enterprises Inc. /WY/                                  1871890     20261105    edgar/data/1871890/0001871890-26-000026.txt                                                
+10-K             KURA SUSHI USA, INC.                                          1772177     20261105    edgar/data/1772177/0001193125-26-449960.txt                                                

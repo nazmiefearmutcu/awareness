@@ -1,0 +1,41 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 20, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+424B1            APPALACHIAN POWER CO                                          6879        20261120    edgar/data/6879/0001193125-26-470308.txt                                                
+424B1            Appalachian Consumer Rate Relief Funding II LLC               2145891     20261120    edgar/data/2145891/0001193125-26-470308.txt                                                
+424B1            WHEELING POWER CO                                             106617      20261120    edgar/data/106617/0001193125-26-470313.txt                                                
+424B1            Wheeling Consumer Rate Relief Funding LLC                     2145887     20261120    edgar/data/2145887/0001193125-26-470313.txt                                                
+424B4            Fitness Champs Holdings Ltd                                   2023796     20261120    edgar/data/2023796/0001493152-26-053458.txt                                                
+F-1              Axonex AI Group Ltd                                           1998560     20261120    edgar/data/1998560/0001213900-26-122381.txt                                                
+F-1              PHAOS TECHNOLOGY HOLDINGS (CAYMAN) Ltd                        2024258     20261120    edgar/data/2024258/0001493152-26-053494.txt                                                
+F-1              Tactical Resources Corp.                                      2041208     20261120    edgar/data/2041208/0001213900-26-122721.txt                                                
+F-1              Tongda International Group Co., Ltd                           2095898     20261120    edgar/data/2095898/0001099910-26-000317.txt                                                
+F-1/A            AKANDA CORP.                                                  1888014     20261120    edgar/data/1888014/0001213900-26-122719.txt                                                
+RW               AOJE INC.                                                     2048803     20261120    edgar/data/2048803/0001493152-26-053472.txt                                                
+RW               ARK CoinDesk 20 Crypto ETF                                    2106116     20261120    edgar/data/2106116/0001213900-26-122577.txt                                                
+RW               ARK CoinDesk 20 ex-Bitcoin Crypto ETF                         2105930     20261120    edgar/data/2105930/0001213900-26-122580.txt                                                
+RW               Beta FinTech Holdings Ltd                                     2046216     20261120    edgar/data/2046216/0001213900-26-122768.txt                                                
+S-1              ALPHA DIGITAL VOLTZ INC.                                      1985554     20261120    edgar/data/1985554/0001683168-26-008986.txt                                                
+S-1              Aptevo Therapeutics Inc.                                      1671584     20261120    edgar/data/1671584/0001193125-26-470268.txt                                                
+S-1              ContextLogic Holdings Inc.                                    2064307     20261120    edgar/data/2064307/0001193125-26-470479.txt                                                
+S-1              Forge Nano Holdings, Inc.                                     2101833     20261120    edgar/data/2101833/0001104659-26-130613.txt                                                
+S-1              Inmune Bio Inc.                                               1711754     20261120    edgar/data/1711754/0001213900-26-122693.txt                                                
+S-1              TruGolf Holdings, Inc.                                        1857086     20261120    edgar/data/1857086/0001493152-26-053580.txt                                                
+S-1              bioAffinity Technologies, Inc.                                1712762     20261120    edgar/data/1712762/0001493152-26-053519.txt                                                
+S-1/A            BIO KEY INTERNATIONAL INC                                     1019034     20261120    edgar/data/1019034/0001437749-26-037921.txt                                                
+S-1/A            ConnectM Technology Solutions, Inc.                           1895249     20261120    edgar/data/1895249/0001104659-26-130675.txt                                                
+S-1/A            LIS Technologies Inc                                          1973276     20261120    edgar/data/1973276/0001493152-26-053406.txt                                                
+1-A-W/A          SPARK FUND ONE LLC                                            2041773     20261120    edgar/data/2041773/0002041773-26-000005.txt                                                
+1-A/A            House Hack, Inc.                                              1945278     20261120    edgar/data/1945278/0001945278-26-000003.txt                                                
+1-A/A            ZQ Platforms Inc.                                             2146072     20261120    edgar/data/2146072/0002146072-26-000010.txt                                                
+1-A/A            ZQ Platforms Inc.                                             2146072     20261120    edgar/data/2146072/0002146072-26-000012.txt                                                
+1-U              Pacaso Inc.                                                   1858206     20261120    edgar/data/1858206/0001493152-26-053402.txt                                                
+1-U              RealtyMogul Income REIT, Inc.                                 1669664     20261120    edgar/data/1669664/0001493152-26-053542.txt                                                

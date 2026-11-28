@@ -1,0 +1,23 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 3, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+F-1              Fitness Champs Holdings Ltd                                   2023796     20261103    edgar/data/2023796/0001493152-26-049826.txt                                                
+F-1              Masonglory Ltd                                                2020228     20261103    edgar/data/2020228/0001185185-26-005130.txt                                                
+F-1/A            Fitness Fanatics Ltd                                          2065232     20261103    edgar/data/2065232/0001493152-26-049736.txt                                                
+F-1/A            Tracx Logis Ltd.                                              2114145     20261103    edgar/data/2114145/0001213900-26-115596.txt                                                
+F-1/A            VCI Global Ltd                                                1930510     20261103    edgar/data/1930510/0001213900-26-115124.txt                                                
+RW               IDACORP INC                                                   1057877     20261103    edgar/data/1057877/0001057877-26-000151.txt                                                
+1-A              Nextchip Inc.                                                 2155037     20261103    edgar/data/2155037/0002155037-26-000001.txt                                                
+1-A POS          My Racehorse CA LLC                                           1744448     20261103    edgar/data/1744448/0001683168-26-008268.txt                                                
+1-A/A            Timeplast, Inc.                                               1933967     20261103    edgar/data/1933967/0001104659-26-121942.txt                                                
+1-U              Energea Portfolio 5 LATAM LP                                  1993443     20261103    edgar/data/1993443/0001993443-26-000019.txt                                                
+10-12G/A         Shefford & Companies, Inc.                                    1997284     20250203    edgar/data/1997284/0001477932-25-000637.txt                                                
+10-D             BMW Vehicle Lease Trust 2024-2                                2033494     20261103    edgar/data/2033494/0000929638-26-004222.txt                                                

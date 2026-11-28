@@ -1,0 +1,34 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 24, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+F-1              TryHard Holdings Ltd                                          2044241     20261124    edgar/data/2044241/0001493152-26-054023.txt                                                
+F-1/A            Fitness Fanatics Ltd                                          2065232     20261124    edgar/data/2065232/0001493152-26-053883.txt                                                
+F-1/A            Focus Media Network Ltd                                       2123920     20261124    edgar/data/2123920/0001213900-26-123456.txt                                                
+F-1/A            Koei Group Co., Ltd.                                          2070087     20261124    edgar/data/2070087/0001493152-26-053976.txt                                                
+RW               Cafe Deco Group Ltd                                           2065290     20261124    edgar/data/2065290/0001893417-26-000024.txt                                                
+RW               HC CAPITAL TRUST                                              934563      20261124    edgar/data/934563/0001104659-26-131500.txt                                                
+RW WD            SOBR Safe, Inc.                                               1425627     20261124    edgar/data/1425627/0001477932-26-007282.txt                                                
+S-1              BEASLEY BROADCAST GROUP INC                                   1099160     20261124    edgar/data/1099160/0001193125-26-475735.txt                                                
+S-1              BIOVIE INC.                                                   1580149     20261124    edgar/data/1580149/0001520138-26-000524.txt                                                
+S-1              Earlens Corp                                                  1490171     20261124    edgar/data/1490171/0001193125-26-472933.txt                                                
+S-1              Elmet Group Co.                                               2101698     20261124    edgar/data/2101698/0001213900-26-123658.txt                                                
+S-1              Koil Energy Solutions, Inc.                                   1110607     20261124    edgar/data/1110607/0001683168-26-009099.txt                                                
+S-1/A            Alopexx, Inc.                                                 1880995     20261124    edgar/data/1880995/0001213900-26-123702.txt                                                
+S-1/A            CLEARONE INC                                                  840715      20261124    edgar/data/840715/0001753926-26-002234.txt                                                
+S-1/A            Expion Energy, Inc.                                           1894954     20261124    edgar/data/1894954/0001903596-26-000445.txt                                                
+S-1/A            HYDROFARM HOLDINGS GROUP, INC.                                1695295     20261124    edgar/data/1695295/0001437749-26-038103.txt                                                
+S-1/A            Patriot Mobile Inc.                                           2148546     20261124    edgar/data/2148546/0001104659-26-131695.txt                                                
+1-A-W            Nextchip Inc.                                                 2155037     20261124    edgar/data/2155037/0002155037-26-000004.txt                                                
+1-A/A            AURA REDISION TECHNOLOGIES INC                                2075130     20261124    edgar/data/2075130/0002075130-26-000003.txt                                                
+1-A/A            Nextchip Inc.                                                 2155037     20261124    edgar/data/2155037/0002155037-26-000005.txt                                                
+1-A/A            POWERLINK DIGITAL PARTNERS I, INC.                            2037971     20261124    edgar/data/2037971/0001493152-26-054036.txt                                                
+1-SA/A           Midori Group Inc.                                             1910053     20261124    edgar/data/1910053/0001493152-26-054008.txt                                                
+1-U              Wahed Real Estate Fund I LLC                                  2092195     20261124    edgar/data/2092195/0001213900-26-123689.txt                                                
