@@ -140,10 +140,27 @@ def test_ids_are_stable_and_follow_event_id(page: str) -> None:
     assert event_id("NZ", "Retail Sales q/q", retail.when) in ids_first
 
 
-def test_same_day_duplicates_collapse_to_one_event(events, parsed) -> None:  # type: ignore[no-untyped-def]
+def test_same_day_duplicates_collapse_to_one_event_known_loss(events, parsed) -> None:  # type: ignore[no-untyped-def]
+    # KNOWN LOSS, not expected behaviour: event_id(country, title, UTC date) gives the two distinct
+    # 'ECB President Lagarde Speech' rows (14:30 and 16:30 UTC on 2026-11-30) the same id, so only the first
+    # row is stored and the second row's values are dropped. The collector records this in its notes.
+    # Resolve the shared id contract with the owner (time-of-day in the id, or a stable suffix) before changing it.
     rows, _ = parsed
     assert len(rows) == 331
-    assert len(events) == 330  # the two ECB Lagarde Speech rows share an id by the shared event_id contract
+    assert len(events) == 330
+    same_day = [
+        r
+        for r in rows
+        if r.title == "ECB President Lagarde Speech" and r.when.date() == datetime(2026, 11, 30).date()
+    ]
+    assert len(same_day) == 2
+    kept = [
+        e
+        for e in events
+        if e.title == "ECB President Lagarde Speech" and e.scheduled_at.date() == same_day[0].when.date()
+    ]
+    assert len(kept) == 1
+    assert kept[0].scheduled_at == same_day[0].when
 
 
 def test_all_day_needs_midnight_and_no_values() -> None:
