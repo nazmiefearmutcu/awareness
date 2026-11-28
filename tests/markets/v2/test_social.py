@@ -126,49 +126,103 @@ def test_tradestie_rejects_non_list_payload() -> None:
         parse_tradestie({"ticker": "AAPL"}, day=date(2026, 11, 26), fetched_at=FETCHED, url="u")
 
 
-async def test_tradestie_collector_live_backfill_once(tmp_path: Path) -> None:
+TRADESTIE_DAY28_FIXTURE = "tradestie_reddit_2026-11-28.json"
+
+
+def _tradestie_http(overrides: dict[str, Any] | None = None) -> FakeFetcher:
+    """Live list = the captured live fixture; ?date=2026-11-28 = the dated fixture of that day; other dates = 11-26."""
     live = _load("tradestie_reddit_live.json")
+    day28 = _load(TRADESTIE_DAY28_FIXTURE)
     hist = _load("tradestie_reddit_2026-11-26.json")
-    http = FakeFetcher(
-        default=lambda url, params: _result(url, live if not params else hist),
-    )
-    ctx = _ctx(tmp_path, http)
-    collector = TradestieCollector()
-    collector.pace_s = 0
-    result = await collector.run(ctx)
-    # 1 live request + 30 backfill days
-    assert len(http.calls) == 1 + social.TRADESTIE_BACKFILL_DAYS
-    dated = [kw["params"]["date"] for _, kw in http.calls[1:]]
-    assert dated[0] == "2026-11-28" and dated[-1] == "2026-10-30"
-    assert result.notes == []
-    assert ctx.store.kv_get(social.TRADESTIE_BACKFILL_KEY) == "2026-11-29"
-    assert ctx.store.latest_indicator("social.wsb:NVDA") is not None
-
-    http.calls.clear()
-    await collector.run(ctx)
-    assert len(http.calls) == 1  # backfill flag set: only the live list
-
-
-async def test_tradestie_backfill_rate_limit_stops_and_retries_next_run(tmp_path: Path) -> None:
-    live = _load("tradestie_reddit_live.json")
-    hist = _load("tradestie_reddit_2026-11-26.json")
-    limited = FetchError("https://tradestie.com/api/v1/apps/reddit", 429, "Rate limit exceeded")
+    overrides = overrides or {}
 
     def route(url: str, params: Any) -> Any:
         if not params:
             return _result(url, live)
-        if params["date"] == "2026-11-25":
-            return limited
-        return _result(url, hist)
+        day = params["date"]
+        if day in overrides:
+            return overrides[day]
+        return _result(url, day28 if day == "2026-11-28" else hist)
 
-    http = FakeFetcher(default=route)
+    return FakeFetcher(default=route)
+
+
+def test_lists_agree_matches_only_the_real_list_day() -> None:
+    live = _load("tradestie_reddit_live.json")
+    assert social.lists_agree(live, _load(TRADESTIE_DAY28_FIXTURE))
+    assert not social.lists_agree(live, _load("tradestie_reddit_2026-11-26.json"))
+    assert not social.lists_agree(live, [])
+    assert not social.lists_agree({"ticker": "AAPL"}, _load(TRADESTIE_DAY28_FIXTURE))
+
+
+async def test_tradestie_collector_verifies_live_list_and_backfills_each_day_once(tmp_path: Path) -> None:
+    http = _tradestie_http()
     ctx = _ctx(tmp_path, http)
     collector = TradestieCollector()
     collector.pace_s = 0
     result = await collector.run(ctx)
-    assert len(http.calls) == 1 + 4  # live, 11-28..11-25 requested; 11-25 is refused and the backfill stops
+    # live list, then the previous day (verification), then days 2..30 of the backfill
+    dated = [kw["params"]["date"] for _, kw in http.calls[1:]]
+    assert len(dated) == social.TRADESTIE_BACKFILL_DAYS
+    assert dated[0] == "2026-11-28" and dated[-1] == "2026-10-30"
+    assert result.notes == []
+    assert ctx.store.kv_get("social.tradestie.wsb.2026-11-28") is not None
+    assert ctx.store.kv_get("social.tradestie.wsb.2026-10-30") is not None
+    nvda = ctx.store.latest_indicator("social.wsb:NVDA")
+    assert nvda is not None
+    assert nvda.ts == datetime(2026, 11, 28, tzinfo=UTC)  # the live list is the 11-28 list, not 11-29
+    assert nvda.value == pytest.approx(0.022)
+
+    http.calls.clear()
+    await collector.run(ctx)
+    assert len(http.calls) == 2  # live list + the verification day only; completed days are not re-requested
+
+
+async def test_tradestie_live_rows_not_stamped_when_day_does_not_match(tmp_path: Path) -> None:
+    hist = _load("tradestie_reddit_2026-11-26.json")
+    http = _tradestie_http(overrides={"2026-11-28": _result(f"{social.TRADESTIE_URL}?date=2026-11-28", hist)})
+    ctx = _ctx(tmp_path, http)
+    collector = TradestieCollector()
+    collector.pace_s = 0
+    result = await collector.run(ctx)
+    assert any("live list not stamped" in note for note in result.notes)
+    nvda = ctx.store.latest_indicator("social.wsb:NVDA")
+    assert nvda is not None and nvda.value == pytest.approx(
+        -0.011
+    )  # the dated 11-28 response, not the live rows
+
+
+async def test_tradestie_failing_day_is_given_up_after_three_attempts(tmp_path: Path) -> None:
+    failing = FetchError(f"{social.TRADESTIE_URL}?date=2026-11-17", 500, "server error")
+    http = _tradestie_http(overrides={"2026-11-17": failing})
+    ctx = _ctx(tmp_path, http)
+    collector = TradestieCollector()
+    collector.pace_s = 0
+    results = [await collector.run(ctx) for _ in range(3)]
+    assert all(any("2026-11-17" in note for note in r.notes) for r in results)
+    assert "given up" in " ".join(results[-1].notes)
+    assert ctx.store.kv_get("social.tradestie.wsb.attempts.2026-11-17") == 3
+
+    http.calls.clear()
+    fourth = await collector.run(ctx)
+    assert all(kw.get("params", {}).get("date") != "2026-11-17" for _, kw in http.calls)
+    assert not any("2026-11-17" in note for note in fourth.notes)
+
+
+async def test_tradestie_rate_limit_stops_backfill_without_counting_an_attempt(tmp_path: Path) -> None:
+    limited = FetchError(f"{social.TRADESTIE_URL}?date=2026-11-25", 429, "Rate limit exceeded")
+    http = _tradestie_http(overrides={"2026-11-25": limited})
+    ctx = _ctx(tmp_path, http)
+    collector = TradestieCollector()
+    collector.pace_s = 0
+    result = await collector.run(ctx)
+    dated = [kw["params"]["date"] for _, kw in http.calls if kw.get("params")]
+    assert dated == ["2026-11-28", "2026-11-27", "2026-11-26", "2026-11-25"]  # the backfill stops at the 429
     assert any("2026-11-25" in note for note in result.notes)
-    assert ctx.store.kv_get(social.TRADESTIE_BACKFILL_KEY) is None  # retried on the next run
+    assert ctx.store.kv_get("social.tradestie.wsb.2026-11-25") is None  # retried on the next run
+    assert (
+        ctx.store.kv_get("social.tradestie.wsb.attempts.2026-11-25") is None
+    )  # a rate limit is not an attempt
 
 
 async def test_tradestie_collector_fails_when_live_list_refused(tmp_path: Path) -> None:

@@ -44,7 +44,10 @@ log = logging.getLogger("awareness.markets.social")
 TRADESTIE_URL = "https://tradestie.com/api/v1/apps/reddit"
 TRADESTIE_PROVIDER = "sent.tradestie"
 TRADESTIE_BACKFILL_DAYS = 30
-TRADESTIE_BACKFILL_KEY = "social.tradestie.backfill_done"
+TRADESTIE_DAY_KEY = "social.tradestie.wsb.{day}"  # kv: set once that day's dated list is stored
+TRADESTIE_ATTEMPTS_KEY = "social.tradestie.wsb.attempts.{day}"  # kv: failed attempts on that day
+TRADESTIE_MAX_ATTEMPTS = 3  # a day that keeps failing (non-refusal) is given up after this many tries
+TRADESTIE_AGREE_MIN = 0.9  # share of live rows that must match the dated list of the same day
 TRADESTIE_PACE_S = 3.1  # anonymous tier: 20 requests per minute
 
 # ── StockTwits ────────────────────────────────────────────────────────────
@@ -189,49 +192,139 @@ def parse_tradestie(payload: Any, *, day: date, fetched_at: datetime, url: str) 
     return points
 
 
+def lists_agree(live: Any, dated: Any) -> bool:
+    """True when the live list is the dated (``?date=``) list of the same day.
+
+    The live endpoint states no date. Its rows are accepted as one given day's list only when at least
+    ``TRADESTIE_AGREE_MIN`` of them appear in that day's dated list with the same score and comment count.
+    Checked against the real API on 2026-11-29: the live list matched ``?date=2026-11-28`` (49 of 50 rows)
+    and did not match 2026-11-26 or 2026-11-27.
+    """
+    if not isinstance(live, list) or not isinstance(dated, list):
+        return False
+    live_rows = [r for r in live if isinstance(r, dict) and isinstance(r.get("ticker"), str)]
+    if not live_rows:
+        return False
+    dated_by_ticker = {
+        r["ticker"]: r for r in dated if isinstance(r, dict) and isinstance(r.get("ticker"), str)
+    }
+    same = 0
+    for row in live_rows:
+        other = dated_by_ticker.get(row["ticker"])
+        if (
+            other is not None
+            and other.get("sentiment_score") == row.get("sentiment_score")
+            and other.get("no_of_comments") == row.get("no_of_comments")
+        ):
+            same += 1
+    return same >= TRADESTIE_AGREE_MIN * len(live_rows)
+
+
+def _tradestie_day_key(day: date) -> str:
+    return TRADESTIE_DAY_KEY.format(day=day.isoformat())
+
+
 class TradestieCollector:
-    """Reddit WSB sentiment: the live list every run, plus a 30-day backfill once."""
+    """Reddit WSB sentiment.
+
+    * The live list describes the most recent completed UTC day. Each run fetches that day's dated list,
+      stores it, and stamps the live rows with that day only when :func:`lists_agree` confirms it. Unverified
+      live rows are not stored.
+    * Earlier days (30 of them) are fetched once each. A day is marked complete under
+      ``social.tradestie.wsb.<day>`` and is never requested again. A non-refusal failure counts as an attempt,
+      and a day is given up after ``TRADESTIE_MAX_ATTEMPTS``. A refusal or rate limit stops the backfill
+      without counting as an attempt.
+    """
 
     name = "sent.tradestie"
     interval_s = 21600
     lock_group: str | None = None
     pace_s: float = TRADESTIE_PACE_S
 
+    async def _dated(self, ctx: CollectorContext, day: date) -> tuple[FetchResult, Any]:
+        if self.pace_s:
+            await asyncio.sleep(self.pace_s)
+        res = await ctx.http.get(TRADESTIE_URL, profile="bot", params={"date": day.isoformat()})
+        return res, _decode(res, f"{TRADESTIE_URL}?date={day.isoformat()}")
+
+    @staticmethod
+    def _store_day(ctx: CollectorContext, day: date, res: FetchResult, payload: Any) -> int:
+        rows = parse_tradestie(
+            payload, day=day, fetched_at=res.fetched_at, url=f"{TRADESTIE_URL}?date={day.isoformat()}"
+        )
+        count = ctx.store.upsert_indicator_points(rows)
+        ctx.store.kv_set(_tradestie_day_key(day), res.fetched_at.astimezone(UTC).isoformat())
+        ctx.store.kv_set(TRADESTIE_ATTEMPTS_KEY.format(day=day.isoformat()), 0)
+        return count
+
+    @staticmethod
+    def _record_attempt(ctx: CollectorContext, day: date, notes: list[str]) -> None:
+        key = TRADESTIE_ATTEMPTS_KEY.format(day=day.isoformat())
+        try:
+            count = int(ctx.store.kv_get(key) or 0) + 1
+        except (TypeError, ValueError):
+            count = 1
+        ctx.store.kv_set(key, count)
+        if count >= TRADESTIE_MAX_ATTEMPTS:
+            notes.append(f"backfill {day.isoformat()}: given up after {count} failed attempts")
+
+    async def _verify_live(
+        self, ctx: CollectorContext, live: Any, live_payload: list[Any], candidate: date, notes: list[str]
+    ) -> int:
+        """Store the previous day's dated list and stamp the live rows with that day when they agree."""
+        try:
+            res, dated_payload = await self._dated(ctx, candidate)
+        except FetchError as exc:
+            if _stop_run(exc):
+                raise
+            notes.append(f"verify {candidate.isoformat()}: {exc}")
+            return 0
+        total = 0
+        try:
+            total += self._store_day(ctx, candidate, res, dated_payload)
+        except ValueError as exc:
+            notes.append(f"verify {candidate.isoformat()}: {exc}")
+        if lists_agree(live_payload, dated_payload):
+            rows = parse_tradestie(live_payload, day=candidate, fetched_at=live.fetched_at, url=TRADESTIE_URL)
+            return total + ctx.store.upsert_indicator_points(rows)
+        notes.append(f"live list not stamped: it does not match ?date={candidate.isoformat()}")
+        return total
+
+    async def _backfill(self, ctx: CollectorContext, today: date, notes: list[str]) -> int:
+        """Fetch the earlier days that are not complete yet, stopping at the first refusal or rate limit."""
+        total = 0
+        for offset in range(2, TRADESTIE_BACKFILL_DAYS + 1):
+            past = today - timedelta(days=offset)
+            if ctx.store.kv_get(_tradestie_day_key(past)):
+                continue
+            try:
+                count = int(ctx.store.kv_get(TRADESTIE_ATTEMPTS_KEY.format(day=past.isoformat())) or 0)
+            except (TypeError, ValueError):
+                count = 0
+            if count >= TRADESTIE_MAX_ATTEMPTS:
+                continue
+            try:
+                res, payload = await self._dated(ctx, past)
+                total += self._store_day(ctx, past, res, payload)
+            except FetchError as exc:
+                notes.append(f"backfill {past.isoformat()}: {exc}")
+                if _stop_run(exc):
+                    break
+                self._record_attempt(ctx, past, notes)
+            except ValueError as exc:
+                notes.append(f"backfill {past.isoformat()}: {exc}")
+                self._record_attempt(ctx, past, notes)
+        return total
+
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         notes: list[str] = []
         live = await ctx.http.get(TRADESTIE_URL, profile="bot")
-        day = live.fetched_at.astimezone(UTC).date()
-        try:
-            points = parse_tradestie(
-                _decode(live, TRADESTIE_URL), day=day, fetched_at=live.fetched_at, url=TRADESTIE_URL
-            )
-        except ValueError as exc:
-            raise FetchError(TRADESTIE_URL, live.status, str(exc)) from exc
-        total = ctx.store.upsert_indicator_points(points)
-
-        if not ctx.store.kv_get(TRADESTIE_BACKFILL_KEY):
-            backfill_ok = True
-            for offset in range(1, TRADESTIE_BACKFILL_DAYS + 1):
-                past = day - timedelta(days=offset)
-                url = f"{TRADESTIE_URL}?date={past.isoformat()}"
-                if self.pace_s:
-                    await asyncio.sleep(self.pace_s)
-                try:
-                    res = await ctx.http.get(TRADESTIE_URL, profile="bot", params={"date": past.isoformat()})
-                    rows = parse_tradestie(_decode(res, url), day=past, fetched_at=res.fetched_at, url=url)
-                except FetchError as exc:
-                    backfill_ok = False
-                    notes.append(f"backfill {past.isoformat()}: {exc}")
-                    if _stop_run(exc):
-                        break
-                    continue
-                except ValueError as exc:
-                    backfill_ok = False
-                    notes.append(f"backfill {past.isoformat()}: {exc}")
-                    continue
-                total += ctx.store.upsert_indicator_points(rows)
-            if backfill_ok:
-                ctx.store.kv_set(TRADESTIE_BACKFILL_KEY, day.isoformat())
+        live_payload = _decode(live, TRADESTIE_URL)
+        if not isinstance(live_payload, list):
+            raise FetchError(TRADESTIE_URL, live.status, "tradestie payload is not a list")
+        today = live.fetched_at.astimezone(UTC).date()
+        total = await self._verify_live(ctx, live, live_payload, today - timedelta(days=1), notes)
+        total += await self._backfill(ctx, today, notes)
         return CollectorResult(items=total, notes=notes)
 
 
