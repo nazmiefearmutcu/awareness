@@ -12,6 +12,11 @@ Indicators (stored as :class:`IndicatorPoint`):
 StockTwits is an honest-client source only: a refusal (401/403/429) or a Cloudflare challenge stops the
 run and is recorded as a failure. There is no workaround (no other UA, no cookies, no impersonation).
 
+UNVERIFIED: no real StockTwits JSON stream has been captured (the only capture is the 403 Cloudflare challenge
+page). The ``entities.sentiment.basic`` mapping and the ``created_at`` format (ISO-8601 only) are assumptions
+taken from the public API shape and are NOT checked against provider data. Until a real payload is captured, the
+StockTwits part is BLOCKED, not complete.
+
 Parsers are pure functions. Network only happens in the collectors, which let :class:`FetchError`
 propagate when a provider refuses or fails completely, and never invent a value.
 """
@@ -227,9 +232,10 @@ def _tradestie_day_key(day: date) -> str:
 class TradestieCollector:
     """Reddit WSB sentiment.
 
-    * The live list describes the most recent completed UTC day. Each run fetches that day's dated list,
-      stores it, and stamps the live rows with that day only when :func:`lists_agree` confirms it. Unverified
-      live rows are not stored.
+    * The live list describes the most recent completed UTC day. Each run fetches that day's dated list and
+      stores it. The live rows themselves are never stored: the dated list is the only source for that day, so
+      a live row cannot overwrite a dated row with live provenance. :func:`lists_agree` only reports whether the
+      live list is that same day's list.
     * Earlier days (30 of them) are fetched once each. A day is marked complete under
       ``social.tradestie.wsb.<day>`` and is never requested again. A non-refusal failure counts as an attempt,
       and a day is given up after ``TRADESTIE_MAX_ATTEMPTS``. A refusal or rate limit stops the backfill
@@ -269,9 +275,9 @@ class TradestieCollector:
             notes.append(f"backfill {day.isoformat()}: given up after {count} failed attempts")
 
     async def _verify_live(
-        self, ctx: CollectorContext, live: Any, live_payload: list[Any], candidate: date, notes: list[str]
+        self, ctx: CollectorContext, live_payload: list[Any], candidate: date, notes: list[str]
     ) -> int:
-        """Store the previous day's dated list and stamp the live rows with that day when they agree."""
+        """Store the candidate day's dated list. Live rows are not stored; a mismatch is only noted."""
         try:
             res, dated_payload = await self._dated(ctx, candidate)
         except FetchError as exc:
@@ -284,10 +290,8 @@ class TradestieCollector:
             total += self._store_day(ctx, candidate, res, dated_payload)
         except ValueError as exc:
             notes.append(f"verify {candidate.isoformat()}: {exc}")
-        if lists_agree(live_payload, dated_payload):
-            rows = parse_tradestie(live_payload, day=candidate, fetched_at=live.fetched_at, url=TRADESTIE_URL)
-            return total + ctx.store.upsert_indicator_points(rows)
-        notes.append(f"live list not stamped: it does not match ?date={candidate.isoformat()}")
+        if not lists_agree(live_payload, dated_payload):
+            notes.append(f"live list does not match ?date={candidate.isoformat()}: its rows are not used")
         return total
 
     async def _backfill(self, ctx: CollectorContext, today: date, notes: list[str]) -> int:
@@ -323,7 +327,7 @@ class TradestieCollector:
         if not isinstance(live_payload, list):
             raise FetchError(TRADESTIE_URL, live.status, "tradestie payload is not a list")
         today = live.fetched_at.astimezone(UTC).date()
-        total = await self._verify_live(ctx, live, live_payload, today - timedelta(days=1), notes)
+        total = await self._verify_live(ctx, live_payload, today - timedelta(days=1), notes)
         total += await self._backfill(ctx, today, notes)
         return CollectorResult(items=total, notes=notes)
 
@@ -342,16 +346,13 @@ class StockTwitsSummary:
 
 
 def _parse_message_time(raw: Any) -> datetime | None:
+    """ISO-8601 ``created_at`` to aware UTC. UNVERIFIED against a captured StockTwits payload (see module docstring)."""
     if not isinstance(raw, str) or not raw.strip():
         return None
-    text = raw.strip()
     try:
-        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        moment = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
     except ValueError:
-        try:
-            moment = datetime.strptime(text, "%a %b %d %H:%M:%S %Z %Y")
-        except ValueError:
-            return None
+        return None
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 

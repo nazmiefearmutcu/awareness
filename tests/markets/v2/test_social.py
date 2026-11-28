@@ -129,9 +129,9 @@ def test_tradestie_rejects_non_list_payload() -> None:
 TRADESTIE_DAY28_FIXTURE = "tradestie_reddit_2026-11-28.json"
 
 
-def _tradestie_http(overrides: dict[str, Any] | None = None) -> FakeFetcher:
-    """Live list = the captured live fixture; ?date=2026-11-28 = the dated fixture of that day; other dates = 11-26."""
-    live = _load("tradestie_reddit_live.json")
+def _tradestie_http(overrides: dict[str, Any] | None = None, live: Any = None) -> FakeFetcher:
+    """Live list = the captured live fixture (or ``live``); ?date=2026-11-28 = its dated fixture; other dates = 11-26."""
+    live = live if live is not None else _load("tradestie_reddit_live.json")
     day28 = _load(TRADESTIE_DAY28_FIXTURE)
     hist = _load("tradestie_reddit_2026-11-26.json")
     overrides = overrides or {}
@@ -185,11 +185,34 @@ async def test_tradestie_live_rows_not_stamped_when_day_does_not_match(tmp_path:
     collector = TradestieCollector()
     collector.pace_s = 0
     result = await collector.run(ctx)
-    assert any("live list not stamped" in note for note in result.notes)
+    assert any("live list does not match" in note for note in result.notes)
     nvda = ctx.store.latest_indicator("social.wsb:NVDA")
     assert nvda is not None and nvda.value == pytest.approx(
         -0.011
     )  # the dated 11-28 response, not the live rows
+
+
+async def test_tradestie_partial_mismatch_keeps_dated_row_and_provenance(tmp_path: Path) -> None:
+    """One ticker differs between the live and dated lists: the stored row must be the dated one, dated provenance."""
+    day28 = _load(TRADESTIE_DAY28_FIXTURE)
+    live = json.loads(
+        json.dumps(_load("tradestie_reddit_live.json"))
+    )  # deep copy, the fixture stays untouched
+    ticker = day28[0]["ticker"]
+    dated_score = day28[0]["sentiment_score"]
+    live_row = next(r for r in live if r.get("ticker") == ticker)
+    live_row["sentiment_score"] = dated_score + 0.5  # disagrees with the dated list, the rest still agree
+    http = _tradestie_http(live=live)
+    ctx = _ctx(tmp_path, http)
+    collector = TradestieCollector()
+    collector.pace_s = 0
+    result = await collector.run(ctx)
+    assert result.notes == []  # 49 of 50 rows agree, so the live list still counts as the 11-28 list
+    point = ctx.store.latest_indicator(f"social.wsb:{ticker.upper()}")
+    assert point is not None
+    assert point.ts == datetime(2026, 11, 28, tzinfo=UTC)
+    assert point.value == pytest.approx(dated_score)
+    assert point.source.url == f"{social.TRADESTIE_URL}?date=2026-11-28"
 
 
 async def test_tradestie_failing_day_is_given_up_after_three_attempts(tmp_path: Path) -> None:
