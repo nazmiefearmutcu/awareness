@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://c.mql5.com">
+  <meta name="description" content="Economic Calendar – forex calendar with real-time forex news and reports, schedule of forthcoming world economy events. Economic calendar includes most important economic indicators and events from ministries and agencies of different countries. The Calendar is useful for traders in the forex market, stock exchanges and other financial markets.">
+  <meta property="og:url" content="https://www.mql5.com/en/economic-calendar">
+  <meta property="og:title" content="Economic Calendar | Financial &amp; Forex News | World Economy Events in Real-Time">
+  <meta property="og:description" content="Economic Calendar – forex calendar with real-time forex news and reports, schedule of forthcoming world economy events. Economic calendar includes most important economic indicators and events from ministries and agencies of different countries. The Calendar is useful for traders in the forex market, stock exchanges and other financial markets.">
+  <meta property="og:image" content="https://c.mql5.com/i/og/mql5-calendar-3.png">
+  <meta property="og:image:secure_url" content="https://c.mql5.com/i/og/mql5-calendar-3.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:site" content="@mql5com">
+  <meta name="twitter:image" content="https://c.mql5.com/i/og/mql5-calendar-3.png">
+  <meta name="theme-color" content="#4a76b8">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="https://www.mql5.com/manifest.json">
+  <link rel="apple-touch-icon" sizes="57x57" href="https://www.mql5.com/apple-touch-icon-57x57.png">
+  <link rel="apple-touch-icon" sizes="76x76" href="https://www.mql5.com/apple-touch-icon-76x76.png">
+  <link rel="apple-touch-icon" sizes="120x120" href="https://www.mql5.com/apple-touch-icon-120x120.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="https://www.mql5.com/apple-touch-icon-152x152.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="https://www.mql5.com/apple-touch-icon-167x167.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://www.mql5.com/apple-touch-icon-180x180.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="https://www.mql5.com/apple-touch-icon-192x192.png">
+  <link rel="icon" sizes="192x192" href="https://www.mql5.com/android-touch-icon-192x192.png">
+  <link rel="icon" sizes="128x128" href="https://www.mql5.com/android-touch-icon-128x128.png">
+  <link rel="shortcut icon" href="https://c.mql5.com/i/favicon4.ico">
+  <link rel="describedby" href="https://www.mql5.com/llms.txt" type="text/markdown">
+  <meta name="msapplication-config" content="none"/>
+  <meta name="referrer" content="no-referrer-when-downgrade">
+  <meta property="qc:admins" content="36367170677651456375"/>
+  <meta property="wb:webmaster" content="073d7690269bcd81"/>
+  <link href="https://c.mql5.com/styles/core.66e15f0d5fa9d11bcbc994ba07a12211.css" type="text/css" rel="stylesheet" media="all">
+  <link href="https://c.mql5.com/styles/all.6fe356f2d1bd6a7a0db5aaeaa87b211a.css" type="text/css" rel="stylesheet" media="all">
+  <link href="https://c.mql5.com/styles/calendar.660b0c96d205bb8d202db46dade6e13d.css" type="text/css" rel="stylesheet" media="all">
+  <link rel="canonical" href="https://www.mql5.com/en/economic-calendar">
+  <link rel="alternate" hreflang="en" href="https://www.mql5.com/en/economic-calendar">
+  <link rel="alternate" hreflang="ru" href="https://www.mql5.com/ru/economic-calendar">
+  <link rel="alternate" hreflang="zh" href="https://www.mql5.com/zh/economic-calendar">
+  <link rel="alternate" hreflang="es" href="https://www.mql5.com/es/economic-calendar">
+  <link rel="alternate" hreflang="pt" href="https://www.mql5.com/pt/economic-calendar">
+  <link rel="alternate" hreflang="ja" href="https://www.mql5.com/ja/economic-calendar">
+  <link rel="alternate" hreflang="de" href="https://www.mql5.com/de/economic-calendar">
+  <link rel="alternate" hreflang="ko" href="https://www.mql5.com/ko/economic-calendar">
+  <link rel="alternate" hreflang="fr" href="https://www.mql5.com/fr/economic-calendar">
+  <link rel="alternate" hreflang="it" href="https://www.mql5.com/it/economic-calendar">
+  <link rel="alternate" hreflang="tr" href="https://www.mql5.com/tr/economic-calendar">
+  <title>Economic Calendar | Financial &amp; Forex News | World Economy Events in Real-Time</title>
+  <script>
+    (function(a,e,f,g,b,c,d){a[b]||(a.FintezaCoreObject=b,a[b]=a[b]||function(){(a[b].q=a[b].q||[]).push(arguments)},a[b].l=1*new Date,c=e.createElement(f),d=e.getElementsByTagName(f)[0],c.async=!0,c.defer=!0,c.src=g,d&&d.parentNode&&d.parentNode.insertBefore(c,d))})
+      (window, document, "script", "/ff/core.js", "fz");
+    window.fz("register", "website", {id: "sqjxkxkswybhifrohpyooonwgbvsfzmayq",trackLinks: true,sendEventsByBeacon: true,});
+  </script>
+  <script>
+    !function(){window.mqGlobal={};var t=!1,n=!1,e=[],o=[],i=[];function d(t){var n;for(n=0;n<t.length;n+=1)t[n]()}function c(){t||(t=!0,d(e),d(o),o=[],e=[])}function a(){c(),n||(n=!0,d(i),i=[])}if(mqGlobal.AddOnReady=function(n,i){t?n(document):i?e.push(n):o.push(n)},mqGlobal.AddOnLoad=function(t){n?t(document):i.push(t)},mqGlobal.AddOnActiveWindowChange=function(t){this._onvisibility||(this._onvisibility=[]),this._onvisibility[this._onvisibility.length]=t},document.addEventListener)document.addEventListener("DOMContentLoaded",c,!1),window.addEventListener("load",a,!1);else if(document.attachEvent&&(document.attachEvent("onreadystatechange",(function(){switch(document.readyState){case"interactive":c();break;case"complete":a()}})),window.attachEvent("onload",a),document.documentElement.doScroll&&window==window.top)){!function n(){if(!t&&document.body)try{document.documentElement.doScroll("left"),c()}catch(t){setTimeout(n,0)}}()}}();
+    mqGlobal.CookieDomain = ".mql5.com";
+    mqGlobal.Language = 'en';
+    mqGlobal.IsMobile = false;
+    mqGlobal.ClearRteStorage = function (e) { if (window.GStorage || (window.GStorage = globalStorage()), window.GStorage.supported) try { var o = e; window.GStorage.getItem("rte_autosave_uid", function (e, t) { t == o && (window.GStorage.removeItem("rte_autosave_text"), window.GStorage.removeItem("rte_autosave_date"), window.GStorage.removeItem("rte_autosave_uid")) }) } catch (e) { } };
+  </script>
+  
+  <script src="https://c.mql5.com/js/all.dad903abb3e72591f702aefa34d5615f.js" defer="defer"></script>
+  <script src="https://c.mql5.com/js/vendor.255ec4ae38267278c2823d8c90fea431.js" defer="defer"></script>
+  <script src="https://c.mql5.com/js/calendar.1d6ac6c2a26c865ea403ca9a0142ba54.js" defer="defer"></script>
+</head>
+<body class="cover" id="cover">
+    <header class="head">
+      <a href="https://www.mql5.com" class="head__logo" title="MQL5 - Language of trade strategies built-in the MetaTrader 5 client terminal" aria-label="MQL5 - Language of trade strategies built-in the MetaTrader 5 client terminal"></a>
+        <div class="head__content">
+<nav class="main-menu" id="mainmenu" aria-label="Sections">
+  <ul class="main-menu__top-level" id="menuTopLevel">
+      <li><a href="/en/forum" data-fz-event="MQL5&#x2B;Menu&#x2B;Forum">Forum</a></li>
+      <li><a href="/en/market" data-fz-event="MQL5&#x2B;Menu&#x2B;Market">Market</a></li>
+      <li><a href="/en/signals" data-fz-event="MQL5&#x2B;Menu&#x2B;Signals">Signals</a></li>
+      <li><a href="/en/job" data-fz-event="MQL5&#x2B;Menu&#x2B;Job">Freelance</a></li>
+      <li><a href="/en/vps" data-fz-event="MQL5&#x2B;Menu&#x2B;VPS">VPS</a></li>
+      <li><a href="/en/quotes/overview" data-fz-event="MQL5&#x2B;Menu&#x2B;Overview">Quotes</a></li>
+      <li><a href="https://www.metatrader.com" target="_blank" rel="noopener" data-fz-event="MQL5&#x2B;Menu&#x2B;MetaTrader">MetaTrader</a></li>
+        </ul>
+        <ul class="main-menu__second-level" id="menuSecondLevel">
+      <li><a href="/en/articles" data-fz-event="MQL5&#x2B;Menu&#x2B;Articles"> <img src="https://c.mql5.com/i/menu/icon-articles4.svg" alt="" width="16" height="16"/> Articles</a></li>
+      <li><a href="/en/code" data-fz-event="MQL5&#x2B;Menu&#x2B;CodeBase"> <img src="https://c.mql5.com/i/menu/icon-code4.svg" alt="" width="16" height="16"/> CodeBase</a></li>
+      <li><a href="https://forge.mql5.io/?lang=en" target="_blank" rel="noopener" data-fz-event="MQL5&#x2B;Menu&#x2B;AlgoForge"> <img src="https://c.mql5.com/i/menu/icon-algoforge4.svg" alt="" width="16" height="16"/> Algo Forge</a></li>
+      <li><a href="/en/docs" data-fz-event="MQL5&#x2B;Menu&#x2B;Docs"> <img src="https://c.mql5.com/i/menu/icon-docs4.svg" alt="" width="16" height="16"/> Documentation</a></li>
+      <li><a href="/en/book" data-fz-event="MQL5&#x2B;Menu&#x2B;Book"> <img src="https://c.mql5.com/i/menu/icon-book4.svg" alt="" width="16" height="16"/> AlgoBook</a></li>
+      <li><a href="/en/neurobook" data-fz-event="MQL5&#x2B;Menu&#x2B;Neurobook"> <img src="https://c.mql5.com/i/menu/icon-neurobook4.svg" alt="" width="16" height="16"/> NeuroBook</a></li>
+      <li class="main-menu__selected"><a href="/en/economic-calendar" data-fz-event="MQL5&#x2B;Menu&#x2B;Economic&#x2B;Calendar"> <img src="https://c.mql5.com/i/menu/icon-economic-calendar4.svg" alt="" width="16" height="16"/> Calendar</a></li>
+      <li><a href="https://web.metatrader.app/terminal?mode=demo&amp;lang=en" target="_blank" rel="nofollow noopener" data-fz-event="MQL5&#x2B;Menu&#x2B;Trading"> <img src="https://c.mql5.com/i/menu/icon-trading4.svg" alt="" width="16" height="16"/> WebTerminal</a></li>
+      <li><a href="/en/tools" data-fz-event="MQL5&#x2B;Menu&#x2B;Tools"> <img src="https://c.mql5.com/i/menu/icon-tools4.svg" alt="" width="16" height="16"/> Tools</a></li>
+
+
+    <li class="main-menu__mobile"><a href="/en/about">About</a></li>
+
+          <li class="main-menu__second-tools"><a rel="noopener" href="/en/vps" title="Reliable trader hosting for uninterrupted operation of robots and instant copying of trades" class="button-mt" data-vars-fz="Start+VPS+Trial+Submenu"><img width="18" height="18" src="https://c.mql5.com/i/sidebar/vpstrial2.svg" alt="" loading="lazy">Start VPS Trial</a></li>
+  </ul>
+</nav>
+<div class="main-menu__active">
+  <a id="mainMenuSelected" href="#">
+    <span class="main-menu__primary">Calendar</span><span class="main-menu__secondary">Sections</span>
+  </a>
+</div>
+  <form action="https://www.mql5.com/en/search" onsubmit="return false;" autocomplete="off" id="headerSearchForm" class="header-search" method="post">
+    <button type="button" id="headerSearchButton" title="Search" aria-label="Search" class="header-search__button"></button>
+    <div class="header-search__input">
+      <input name="keyword" type="text" enterkeyhint="search" title="Enter search text" placeholder="Search" id="headerSearchKeyword"/>
+      <label for="headerSearchKeyword" class="header-search__placeholder">Type <span>/</span> to search:  @user, $symbol, ...</label>
+      <button type="submit" id="headerSearchSubmit" aria-label="Search" class="header-search__submit"></button>
+    </div>
+    <button type="button" id="headerSearchClean" title="Close" aria-label="Close" class="header-search__clean"></button>
+  </form>
+  <script>mqGlobal.AddOnReady(function(){window.initHeaderSearch('', 'https://www.mql5.com/en/search');});</script>
+  <script>mqGlobal.AddOnReady(function(){window.initSuggestions("headerSearchKeyword","en","https://search.mql5.com/api/query","https://www.mql5.com/en/users_search/suggestion");});</script>
+          <input class="blurHandler" id="mainMenuBlurHandler" type="checkbox">
+        </div>
+        <div class="head__toolbar" id="headerToolbar">
+<div class="container loginRegister">
+  <nav aria-label="Account">
+    <ul id="loginRegisterButtons">
+      <li><a class="login" title="Please sign in. OpenID supported" href="/en/auth_login" rel="nofollow" data-fz-event="MQL5+Menu+Siginin">Log in</a></li>
+      <li><a class="registration en" title="Please register" href="/en/auth_register" rel="nofollow" data-fz-event="MQL5+Menu+Register" onclick="window.fpush('MQL5+Button+Click');">Create an account</a></li>
+    </ul>
+  </nav>
+</div>
+          <div class="container">
+            <div class="toggle-button" id="sidebarToggleButton">
+              <i></i>
+            </div>
+          </div>
+
+          <div class="group-menu" id="groupMenu">
+            <div class="container lang-menu-container">
+              <div id="langMenuContainer" class="lang-menu">
+                <input class="blurHandler" id="langmenuBlurHandler" type="checkbox">
+                <nav aria-label="Language">
+                  <ul class="lang-menu__list" id="langmenu">
+  <li class="lang-menu__list-item lang-menu__list-item_selected"><a href="/en/economic-calendar" aria-label="English (English)"><i class="icons-languages icons-languages_en"></i><span>English</span></a></li>
+  <li class="lang-menu__list-item"><a href="/ru/economic-calendar" aria-label="Русский (Russian)"><i class="icons-languages icons-languages_ru"></i><span>Русский</span></a></li>
+  <li class="lang-menu__list-item"><a href="/zh/economic-calendar" aria-label="中文 (Chinese)"><i class="icons-languages icons-languages_zh"></i><span>中文</span></a></li>
+  <li class="lang-menu__list-item"><a href="/es/economic-calendar" aria-label="Español (Spanish)"><i class="icons-languages icons-languages_es"></i><span>Español</span></a></li>
+  <li class="lang-menu__list-item"><a href="/pt/economic-calendar" aria-label="Português (Portuguese)"><i class="icons-languages icons-languages_pt"></i><span>Português</span></a></li>
+  <li class="lang-menu__list-item"><a href="/ja/economic-calendar" aria-label="日本語 (Japanese)"><i class="icons-languages icons-languages_ja"></i><span>日本語</span></a></li>
+  <li class="lang-menu__list-item"><a href="/de/economic-calendar" aria-label="Deutsch (German)"><i class="icons-languages icons-languages_de"></i><span>Deutsch</span></a></li>
+  <li class="lang-menu__list-item"><a href="/ko/economic-calendar" aria-label="한국어 (Korean)"><i class="icons-languages icons-languages_ko"></i><span>한국어</span></a></li>
+  <li class="lang-menu__list-item"><a href="/fr/economic-calendar" aria-label="Français (French)"><i class="icons-languages icons-languages_fr"></i><span>Français</span></a></li>
+  <li class="lang-menu__list-item"><a href="/it/economic-calendar" aria-label="Italiano (Italian)"><i class="icons-languages icons-languages_it"></i><span>Italiano</span></a></li>
+  <li class="lang-menu__list-item"><a href="/tr/economic-calendar" aria-label="Türkçe (Turkish)"><i class="icons-languages icons-languages_tr"></i><span>Türkçe</span></a></li>
+                  </ul>
+                </nav>
+              </div>
+            </div>
+          </div>
+        </div>
+    </header>
+  <main class="site-main">
+<div id='bfogggabsofabcpxuzmgaibarmaxasdrj' class="r4coy0ra8e4qzuelh gewienwhx"></div>    <div class="body" id="bodyContent">
+        <header class="top-band">
+          
+        </header>
+
+<div id="calendarContainer" class="economic-calendar__body">
+  <div class="economic-calendar__control-panel" id="calendarControlPanel">
+    
+<div class="economic-calendar__filter ui" id="economicCalendarFilter">
+  <div class="economic-calendar__panel-header"><span class="economic-calendar__icon-calendar"></span>Economic Calendar</div>
+  <div class="economic-calendar__filter-date-input">
+    <input type="text" id="filterDateInput" />
+  </div>
+  <ul class="economic-calendar__filter-date" id="economicCalendarFilterDate">
+      <li><input type="radio" id="filterDate1" checked="checked" name="date_mode" value="1"> <label class="checked" for="filterDate1"><span></span>Current week</label></li>
+      <li><input type="radio" id="filterDate2" name="date_mode" value="2"> <label  for="filterDate2"><span></span>Previous week</label></li>
+      <li><input type="radio" id="filterDate3" name="date_mode" value="3"> <label  for="filterDate3"><span></span>Next week</label></li>
+      <li><input type="radio" id="filterDate4" name="date_mode" value="4"> <label  for="filterDate4"><span></span>Current month</label></li>
+      <li><input type="radio" id="filterDate5" name="date_mode" value="5"> <label  for="filterDate5"><span></span>Previous month</label></li>
+      <li><input type="radio" id="filterDate6" name="date_mode" value="6"> <label  for="filterDate6"><span></span>Next month</label></li>
+  </ul>
+  <h4>Event importance</h4>
+  <ul class="economic-calendar__filter-importance" id="economicCalendarFilterImportance">
+      <li><input type="checkbox" class="checkbox" id="filterImportance1" name="importance" value="1"><label for="filterImportance1"><span class="economic-calendar__importance none"></span>Holidays</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterImportance2" checked="checked" name="importance" value="2"><label for="filterImportance2"><span class="economic-calendar__importance low"></span>Low</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterImportance4" checked="checked" name="importance" value="4"><label for="filterImportance4"><span class="economic-calendar__importance medium"></span>Medium</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterImportance8" checked="checked" name="importance" value="8"><label for="filterImportance8"><span class="economic-calendar__importance high"></span>High</label></li>
+  </ul>
+  <h4>Currencies</h4>
+  <ul class="economic-calendar__filter-currency" id="economicCalendarFilterCurrency">
+      <li><input type="checkbox" class="checkbox" id="filterCurrency32" checked="checked" name="currencies" value="32"><label for="filterCurrency32">AUD - Australian Dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency1024" checked="checked" name="currencies" value="1024"><label for="filterCurrency1024">BRL - Brazilian real</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency16" checked="checked" name="currencies" value="16"><label for="filterCurrency16">CAD - Canadian dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency64" checked="checked" name="currencies" value="64"><label for="filterCurrency64">CHF - Swiss frank</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency128" checked="checked" name="currencies" value="128"><label for="filterCurrency128">CNY - Chinese yuan</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency2" checked="checked" name="currencies" value="2"><label for="filterCurrency2">EUR - Euro</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency8" checked="checked" name="currencies" value="8"><label for="filterCurrency8">GBP - Pound sterling</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency4096" checked="checked" name="currencies" value="4096"><label for="filterCurrency4096">HKD - Hong Kong dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency65536" checked="checked" name="currencies" value="65536"><label for="filterCurrency65536">INR - Indian rupee</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency4" checked="checked" name="currencies" value="4"><label for="filterCurrency4">JPY - Japanese yen</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency2048" checked="checked" name="currencies" value="2048"><label for="filterCurrency2048">KRW - South Korean won</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency16384" checked="checked" name="currencies" value="16384"><label for="filterCurrency16384">MXN - Mexican peso</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency131072" checked="checked" name="currencies" value="131072"><label for="filterCurrency131072">NOK - Norwegian Krone</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency256" checked="checked" name="currencies" value="256"><label for="filterCurrency256">NZD - New Zealand dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency512" checked="checked" name="currencies" value="512"><label for="filterCurrency512">SEK - Swedish krona</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency8192" checked="checked" name="currencies" value="8192"><label for="filterCurrency8192">SGD - Singapore dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency1" checked="checked" name="currencies" value="1"><label for="filterCurrency1">USD - US dollar</label></li>
+      <li><input type="checkbox" class="checkbox" id="filterCurrency32768" checked="checked" name="currencies" value="32768"><label for="filterCurrency32768">ZAR - South African rand</label></li>
+    <li><input type="checkbox" class="checkbox" id="selectAllCurrencies" name="selectAllCurrencies" /><label for="selectAllCurrencies">Select all</label></li>
+  </ul>
+</div>
+  
+
+    
+<div class="economic-calendar__country-list">
+  <div class="economic-calendar__panel-header"><span class="economic-calendar__country-list-icon"></span>Countries</div>
+  <ul>
+      <li class=""><a href="/en/economic-calendar/australia" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon australia"></span>Australia</a></li>
+      <li class=""><a href="/en/economic-calendar/brazil" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon brazil"></span>Brazil</a></li>
+      <li class=""><a href="/en/economic-calendar/canada" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon canada"></span>Canada</a></li>
+      <li class=""><a href="/en/economic-calendar/china" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon china"></span>China</a></li>
+      <li class=""><a href="/en/economic-calendar/european-union" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon european-union"></span>European Union</a></li>
+      <li class=""><a href="/en/economic-calendar/france" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon france"></span>France</a></li>
+      <li class=""><a href="/en/economic-calendar/germany" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon germany"></span>Germany</a></li>
+      <li class=""><a href="/en/economic-calendar/hong-kong" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon hong-kong"></span>Hong Kong</a></li>
+      <li class=""><a href="/en/economic-calendar/india" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon india"></span>India</a></li>
+      <li class=""><a href="/en/economic-calendar/italy" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon italy"></span>Italy</a></li>
+      <li class=""><a href="/en/economic-calendar/japan" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon japan"></span>Japan</a></li>
+      <li class=""><a href="/en/economic-calendar/mexico" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon mexico"></span>Mexico</a></li>
+      <li class=""><a href="/en/economic-calendar/new-zealand" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon new-zealand"></span>New Zealand</a></li>
+      <li class=""><a href="/en/economic-calendar/norway" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon norway"></span>Norway</a></li>
+      <li class=""><a href="/en/economic-calendar/singapore" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon singapore"></span>Singapore</a></li>
+      <li class=""><a href="/en/economic-calendar/south-africa" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon south-africa"></span>South Africa</a></li>
+      <li class=""><a href="/en/economic-calendar/south-korea" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon south-korea"></span>South Korea</a></li>
+      <li class=""><a href="/en/economic-calendar/spain" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon spain"></span>Spain</a></li>
+      <li class=""><a href="/en/economic-calendar/sweden" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon sweden"></span>Sweden</a></li>
+      <li class=""><a href="/en/economic-calendar/switzerland" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon switzerland"></span>Switzerland</a></li>
+      <li class=""><a href="/en/economic-calendar/united-kingdom" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon united-kingdom"></span>United Kingdom</a></li>
+      <li class=""><a href="/en/economic-calendar/united-states" data-fz-event="Tradays+MQL5.com+Filter"><span class="economic-calendar__country-icon united-states"></span>United States</a></li>
+  </ul>
+</div>
+
+    <div class="economic-calendar__widget-link">
+      <a href="/en/economic-calendar/widgets">
+        <span class="icon"></span>
+        Add widget to your website
+      </a>
+    </div>
+    
+    
+    
+<div id='vgckrufggwxdtfscpyalmenexmvhljduja' class="rnpk8m5yp57150ipg gewienwhx"></div>  </div>
+  
+
+  <div class="economic-calendar__content" id="calendarContentPanel">
+    <div class="ec__header">
+      <h1 class="ec__header__title">Economic Calendar</h1>
+      <div class="ec__header__sub-text">This is an indispensable tool for fundamental analysis of financial markets based on economic news. More than 900 indexes of the world's largest economies are based on real-time data collected from public sources.</div>
+      <div class="ec__header__right-part ui">
+        <a href="https://www.tradays.com/en/download?utm_source=www.mql5.com&utm_campaign=metaquotes.mql5.com&utm_medium=cpc&utm_term=follow.news&utm_content=visit.tradays.com" target="_blank" class="tradays-button">
+          <span class="tradays-button__text">
+            Follow news in the
+            <span class="tradays-button__two-line">Economic Calendar</span>
+          </span>
+        </a>
+        <a href="/en/economic-calendar/widgets" class="button button_green button_with-icon">
+          <i class="icons-buttons icons-buttons_add-to-site"></i>
+          Add to website
+        </a>
+      </div>
+    </div>
+    
+<div class="ec-table">
+  <div class="ec-table__header">
+    <div class="ec-table__group-left">
+      <div class="ec-table__col ec-table__col_time">
+        Time, <span id="economicCalendarTableColumnTime"></span>
+      </div>
+      <div class="ec-table__col ec-table__col_currency">Currency</div>
+    </div>
+    <div class="ec-table__group">
+      <div class="ec-table__col ec-table__col_event">
+        Event
+      </div>
+      <div class="ec-table__group-right">
+        <div class="ec-table__col ec-table__col_actual">Actual</div>
+        <div class="ec-table__col ec-table__col_forecast">Forecast</div>
+        <div class="ec-table__col ec-table__col_previous">Previous</div>
+      </div>
+    </div>
+  </div>
+  <div class="ec-table__body" id="economicCalendarTable">
+        <div class="ec-table__item ec-table__item_inline">2026.11.22 21:45, NZD, <a href="/en/economic-calendar/new-zealand/retail-sales-qq">Retail Sales q/q</a>, Actual: 2.2%, Forecast: -0.2%, Previous: -0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.22 21:45, NZD, <a href="/en/economic-calendar/new-zealand/core-retail-sales-qq">Core Retail Sales q/q</a>, Actual: 1.4%, Forecast: 0.4%, Previous: 0.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.22 21:45, NZD, <a href="/en/economic-calendar/new-zealand/retail-sales-yy">Retail Sales y/y</a>, Actual: 3.5%, Forecast: 3.9%, Previous: 3.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 00:00, JPY, Labour Thanksgiving Day</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 05:00, SGD, <a href="/en/economic-calendar/singapore/cpi-yy">CPI y/y</a>, Actual: 1.9%, Forecast: 2.0%, Previous: 2.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:15, EUR, <a href="/en/economic-calendar/france/markit-manufacturing-pmi">S&amp;P Global Manufacturing PMI</a>, Actual: 47.9, Forecast: 50.3, Previous: 49.5</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:15, EUR, <a href="/en/economic-calendar/france/markit-services-pmi">S&amp;P Global Services PMI</a>, Actual: 46.6, Forecast: 44.4, Previous: 46.2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:15, EUR, <a href="/en/economic-calendar/france/markit-composite-pmi">S&amp;P Global Composite PMI</a>, Actual: 46.2, Forecast: 45.3, Previous: 46.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:30, EUR, <a href="/en/economic-calendar/germany/markit-manufacturing-pmi">S&amp;P Global Manufacturing PMI</a>, Actual: 55.0, Forecast: 55.0, Previous: 54.2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:30, EUR, <a href="/en/economic-calendar/germany/markit-services-pmi">S&amp;P Global Services PMI</a>, Actual: 54.0, Forecast: 51.0, Previous: 52.5</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 08:30, EUR, <a href="/en/economic-calendar/germany/markit-composite-pmi">S&amp;P Global Composite PMI</a>, Actual: 55.0, Forecast: 53.2, Previous: 53.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:00, EUR, <a href="/en/economic-calendar/european-union/markit-manufacturing-pmi">S&amp;P Global Manufacturing PMI</a>, Actual: 52.9, Forecast: 52.4, Previous: 52.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:00, EUR, <a href="/en/economic-calendar/european-union/markit-services-pmi">S&amp;P Global Services PMI</a>, Actual: 51.2, Forecast: 49.9, Previous: 51.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:00, EUR, <a href="/en/economic-calendar/european-union/markit-composite-pmi">S&amp;P Global Composite PMI</a>, Actual: 51.7, Forecast: 51.0, Previous: 51.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/markit-manufacturing-pmi">S&amp;P Global/CIPS Manufacturing PMI</a>, Actual: 52.7, Forecast: 53.0, Previous: 52.8</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/markit-services-pmi">S&amp;P Global/CIPS Services PMI</a>, Actual: 52.0, Forecast: 51.3, Previous: 52.8</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/markit-composite-pmi">S&amp;P Global/CIPS Composite PMI</a>, Actual: 52.3, Previous: 52.9</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 11:30, BRL, <a href="/en/economic-calendar/brazil/bcb-focus-market-report">BCB Focus Market Report</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 12:00, MXN, <a href="/en/economic-calendar/mexico/economic-activity-mm">Economic Activity m/m</a>, Actual: -0.7%, Forecast: 0.0%, Previous: 0.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 12:00, MXN, <a href="/en/economic-calendar/mexico/economic-activity-nsa-yy">Economic Activity n.s.a. y/y</a>, Actual: 3.0%, Forecast: 1.6%, Previous: 3.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 12:00, MXN, <a href="/en/economic-calendar/mexico/gdp-qq">GDP q/q</a>, Actual: 0.9%, Forecast: 0.9%, Previous: 0.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 12:00, MXN, <a href="/en/economic-calendar/mexico/gdp-nsa-yy">GDP n.s.a. y/y</a>, Actual: 3.3%, Forecast: 3.2%, Previous: 3.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:00, GBP, <a href="/en/economic-calendar/united-kingdom/boe-mpc-member-pill-speech">BoE MPC Member Pill Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:30, CAD, <a href="/en/economic-calendar/canada/corporate-profits-qq">Corporate Profits q/q</a>, Actual: -2.0%, Previous: 16.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:30, USD, <a href="/en/economic-calendar/united-states/chicago-fed-national-activity-index">Chicago Fed National Activity Index</a>, Actual: -0.06, Forecast: 0.10, Previous: 0.05</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:50, EUR, <a href="/en/economic-calendar/france/3-month-btf-auction">3-Month BTF Auction</a>, Previous: 2.850%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:50, EUR, <a href="/en/economic-calendar/france/6-month-btf-auction">6-Month BTF Auction</a>, Previous: 3.158%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 13:50, EUR, <a href="/en/economic-calendar/france/12-month-btf-auction">12-Month BTF Auction</a>, Previous: 3.389%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 14:30, EUR, <a href="/en/economic-calendar/european-union/ecb-executive-board-member-lane-speech">ECB Executive Board Member Lane Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 16:30, USD, <a href="/en/economic-calendar/united-states/3-month-bill-auction">3-Month Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 16:30, USD, <a href="/en/economic-calendar/united-states/6-month-bill-auction">6-Month Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 18:00, USD, <a href="/en/economic-calendar/united-states/2-year-note-auction">2-Year Note Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.23 21:00, KRW, <a href="/en/economic-calendar/south-korea/consumer-confidence">Consumer Confidence</a>, Actual: 103.1, Forecast: 107.5, Previous: 105.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:00, INR, Guru Nanak Jayanti</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:00, SGD, <a href="/en/economic-calendar/singapore/gdp-qq">GDP q/q</a>, Actual: 1.5%, Forecast: 1.1%, Previous: 1.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:00, SGD, <a href="/en/economic-calendar/singapore/gdp-yy">GDP y/y</a>, Actual: 6.1%, Forecast: 5.4%, Previous: 5.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:30, JPY, <a href="/en/economic-calendar/japan/nikkei-manufacturing-pmi">au Jibun Bank Manufacturing PMI</a>, Actual: 53.7, Forecast: 53.5, Previous: 53.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:30, JPY, <a href="/en/economic-calendar/japan/nikkei-services-pmi">au Jibun Bank Services PMI</a>, Actual: 50.5, Forecast: 52.0, Previous: 51.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 00:30, JPY, <a href="/en/economic-calendar/japan/markit-composite-pmi">au Jibun Bank Composite PMI</a>, Actual: 51.5, Previous: 52.1</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 07:00, NOK, <a href="/en/economic-calendar/norway/general-public-domestic-loan-debt-yy">General Public Domestic Loan Debt y/y</a>, Actual: 4.9%, Forecast: 5.1%, Previous: 4.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 08:00, EUR, <a href="/en/economic-calendar/spain/ppi-yy">PPI y/y</a>, Actual: 19.9%, Forecast: 24.4%, Previous: 18.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 09:30, EUR, <a href="/en/economic-calendar/germany/ifo-business-expectations">Ifo Business Expectations</a>, Forecast: 90.9, Previous: 91.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 09:30, EUR, <a href="/en/economic-calendar/germany/ifo-current-business-situation">Ifo Current Business Situation</a>, Forecast: 89.3, Previous: 88.8</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 09:30, EUR, <a href="/en/economic-calendar/germany/ifo-business-climate-indicator">Ifo Business Climate</a>, Forecast: 89.9, Previous: 90.2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 11:00, BRL, <a href="/en/economic-calendar/brazil/fgv-consumer-confidence">FGV Consumer Confidence</a>, Actual: 83.5, Forecast: 85.6, Previous: 84.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 12:00, MXN, <a href="/en/economic-calendar/mexico/first-half-month-cpi-mm">First Half-Month CPI m/m</a>, Actual: 0.54%, Forecast: 0.41%, Previous: 0.41%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 12:00, MXN, <a href="/en/economic-calendar/mexico/first-half-month-core-cpi-mm">First Half-Month Core CPI m/m</a>, Actual: -0.10%, Forecast: 0.20%, Previous: 0.25%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/housing-price-index-mm">HPI m/m</a>, Actual: 0.0%, Forecast: 0.2%, Previous: 0.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/house-price-index-yy">HPI y/y</a>, Actual: 2.5%, Forecast: 2.7%, Previous: 2.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/house-price-index">HPI</a>, Actual: 444.4, Forecast: 446.2, Previous: 444.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/sp-case-shiller-home-price-index-composite-20-yy">S&amp;P/CS HPI Composite-20 y/y</a>, Actual: 2.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/sp-case-shiller-home-price-index-composite-20-nsa-mm">S&amp;P/CS HPI Composite-20 n.s.a. m/m</a>, Actual: -0.5%, Previous: -0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 14:00, USD, <a href="/en/economic-calendar/united-states/sp-case-shiller-home-price-index-composite-20-sa-mm">S&amp;P/CS HPI Composite-20 s.a. m/m</a>, Actual: 0.1%, Previous: 0.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 15:00, USD, <a href="/en/economic-calendar/united-states/consumer-confidence-index">CB Consumer Confidence Index</a>, Actual: 103.3, Forecast: 91.5, Previous: 91.9</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 15:00, USD, <a href="/en/economic-calendar/united-states/richmond-fed-manufacturing-index">Richmond Fed Manufacturing Index</a>, Forecast: -6, Previous: -2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 15:00, USD, <a href="/en/economic-calendar/united-states/richmond-fed-manufacturing-shipments">Richmond Fed Manufacturing Shipments</a>, Previous: 0</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 15:00, USD, <a href="/en/economic-calendar/united-states/richmond-fed-services-revenues">Richmond Fed Services Revenues</a>, Actual: -7, Forecast: 8, Previous: 2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 16:30, USD, <a href="/en/economic-calendar/united-states/52-week-bill-auction">52-Week Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 18:00, USD, <a href="/en/economic-calendar/united-states/5-year-note-auction">5-Year Note Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 21:00, KRW, <a href="/en/economic-calendar/south-korea/bok-manufacturing-bsi">BOK Manufacturing BSI</a>, Actual: 79, Forecast: 82, Previous: 78</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 23:19, CAD, <a href="/en/economic-calendar/canada/boc-governor-macklem-speech">BoC Governor Macklem Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.24 23:50, JPY, <a href="/en/economic-calendar/japan/corporate-service-price-yy">BoJ Corporate Services Price Index y/y</a>, Actual: 4.2%, Forecast: 3.7%, Previous: 3.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 00:30, AUD, <a href="/en/economic-calendar/australia/construction-work-done-qq">Construction Work Done q/q</a>, Actual: 0.9%, Forecast: 0.4%, Previous: -0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 05:00, JPY, <a href="/en/economic-calendar/japan/boj-trimmed-mean-core-cpi-yy">BoJ Trimmed Mean Core CPI y/y</a>, Actual: 2.6%, Forecast: 2.6%, Previous: 2.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 05:00, JPY, <a href="/en/economic-calendar/japan/boj-weighted-median-core-cpi-yy">BoJ Weighted Median Core CPI y/y</a>, Actual: 1.7%, Forecast: 1.2%, Previous: 1.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 07:00, EUR, <a href="/en/economic-calendar/germany/gdp-qq">GDP q/q</a>, Actual: 0.1%, Forecast: 0.2%, Previous: 0.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 07:00, EUR, <a href="/en/economic-calendar/germany/gdp-yy">GDP y/y</a>, Actual: 1.2%, Forecast: 1.3%, Previous: 1.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 07:00, NOK, <a href="/en/economic-calendar/norway/unemployment-rate">Unemployment Rate</a>, Actual: 4.6%, Forecast: 5.2%, Previous: 5.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 07:45, EUR, <a href="/en/economic-calendar/france/consumer-confidence-index">Consumer Confidence Index</a>, Actual: 82, Forecast: 80, Previous: 81</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 08:00, EUR, <a href="/en/economic-calendar/european-union/ecb-non-monetary-policy-meeting">ECB Non-monetary Policy Meeting</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 09:00, CHF, <a href="/en/economic-calendar/switzerland/credit-suisse-economic-expectations">Credit Suisse Economic Expectations</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 10:41, EUR, <a href="/en/economic-calendar/germany/10-year-bond-auction">10-Year Bond Auction</a>, Actual: 3.22%, Previous: 3.37%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 12:25, USD, <a href="/en/economic-calendar/united-states/fed-governor-bowman-speech">Fed Governor Bowman Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/core-pce-price-index-mm">Core PCE Price Index m/m</a>, Actual: 0.3%, Forecast: 0.3%, Previous: 0.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/core-pce-price-index-yy">Core PCE Price Index y/y</a>, Actual: 3.3%, Forecast: 3.1%, Previous: 3.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/pce-price-index-mm">PCE Price Index m/m</a>, Actual: 0.3%, Forecast: 0.4%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/pce-price-index-yy">PCE Price Index y/y</a>, Actual: 3.8%, Forecast: 3.6%, Previous: 3.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/personal-spending-mm">Personal Spending m/m</a>, Actual: 0.3%, Forecast: 0.3%, Previous: 0.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/personal-income-mm">Personal Income m/m</a>, Actual: 0.7%, Forecast: 0.4%, Previous: 0.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/gross-domestic-product-qq">GDP q/q</a>, Actual: 4.3%, Forecast: 3.4%, Previous: 3.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/gross-domestic-product-price-index">GDP Price Index q/q</a>, Actual: 1.9%, Forecast: 2.3%, Previous: 2.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/core-pce-price-index-qq">Core PCE Price Index q/q</a>, Actual: 2.5%, Forecast: 2.5%, Previous: 2.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/pce-price-index-qq">PCE Price Index q/q</a>, Actual: 2.1%, Forecast: 2.1%, Previous: 2.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/real-personal-consumption-mm">Real PCE m/m</a>, Actual: 0.0%, Forecast: 0.2%, Previous: 0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/real-pce-qq">Real PCE q/q</a>, Actual: 4.2%, Forecast: 3.8%, Previous: 3.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/corporate-profits-qq">Corporate Profits q/q</a>, Actual: 3.8%, Forecast: 4.2%, Previous: 7.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/gdp-sales-qq">GDP Sales q/q</a>, Actual: 2.6%, Forecast: 1.7%, Previous: 1.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/durable-goods-orders">Durable Goods Orders m/m</a>, Actual: 0.2%, Forecast: -0.7%, Previous: 2.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/durable-goods-orders-ex-transportation">Core Durable Goods Orders m/m</a>, Actual: 0.5%, Forecast: 0.8%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/durable-goods-orders-ex-defense-mm">Durable Goods Orders excl. Defense m/m</a>, Actual: 0.4%, Forecast: 0.4%, Previous: 2.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/nondefense-capital-goods-orders-ex-aircraft-mm">Nondefense Capital Goods Orders excl. Aircraft m/m</a>, Actual: 1.2%, Forecast: 0.8%, Previous: 0.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/nondefense-capital-goods-shipments-ex-aircraft-mm">Nondefense Capital Goods Shipments excl. Aircraft m/m</a>, Actual: 0.6%, Forecast: 1.4%, Previous: 1.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/initial-jobless-claims">Initial Jobless Claims</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/continuing-jobless-claims">Continuing Jobless Claims</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 13:30, USD, <a href="/en/economic-calendar/united-states/initial-jobless-claims-4-week-average">Initial Jobless Claims 4-Week Average</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 14:15, GBP, <a href="/en/economic-calendar/united-kingdom/boe-governor-bailey-speech">BoE Governor Bailey Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 14:15, GBP, <a href="/en/economic-calendar/united-kingdom/boe-mpc-member-mann-speech">BoE MPC Member Mann Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 14:15, GBP, <a href="/en/economic-calendar/united-kingdom/boe-mpc-member-dhingra-speech">BoE MPC Member Dhingra Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, EUR, <a href="/en/economic-calendar/germany/bbk-vice-president-mauderer-speech">Bbk Executive Board Member Mauderer Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, MXN, <a href="/en/economic-calendar/mexico/current-account">Current Account</a>, Actual: $​1.142&#xA0;B, Forecast: $​8.142&#xA0;B, Previous: $​2.458&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, MXN, <a href="/en/economic-calendar/mexico/current-account-gdp-ratio">Current Account - GDP Ratio</a>, Actual: 0.21%, Forecast: 0.12%, Previous: 0.45%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, USD, <a href="/en/economic-calendar/united-states/new-home-sales">New Home Sales</a>, Actual: 0.701&#xA0;M, Forecast: 0.739&#xA0;M, Previous: 0.614&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, USD, <a href="/en/economic-calendar/united-states/new-home-sales-mm">New Home Sales m/m</a>, Actual: 14.2%, Forecast: 2.1%, Previous: -9.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:00, USD, <a href="/en/economic-calendar/united-states/dallas-fed-trimmed-mean-pce-inflation-rate">Dallas Fed Trimmed Mean PCE Inflation Rate</a>, Forecast: 1.9%, Previous: 2.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-crude-oil-stocks-change">EIA Crude Oil Stocks Change</a>, Actual: 1.109&#xA0;M, Forecast: 0.353&#xA0;M, Previous: 3.380&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-cushing-crude-oil-stocks-change">EIA Cushing Crude Oil Stocks Change</a>, Actual: -0.534&#xA0;M, Forecast: 0.185&#xA0;M, Previous: -1.209&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-crude-oil-imports-change">EIA Crude Oil Imports Change</a>, Actual: 1.893&#xA0;M, Forecast: -0.760&#xA0;M, Previous: -2.155&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-distillate-fuel-production-change">EIA Distillate Fuel Production Change</a>, Actual: -0.012&#xA0;M, Forecast: -0.048&#xA0;M, Previous: 0.140&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-distillates-stocks-change">EIA Distillates Stocks Change</a>, Actual: 0.715&#xA0;M, Forecast: 2.181&#xA0;M, Previous: 1.571&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-gasoline-production-change">EIA Gasoline Production Change</a>, Actual: 0.258&#xA0;M, Forecast: -0.036&#xA0;M, Previous: -0.202&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-heating-oil-stocks-change">EIA Heating Oil Stocks Change</a>, Actual: 0.219&#xA0;M, Forecast: 0.063&#xA0;M, Previous: -0.775&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-gasoline-stocks-change">EIA Gasoline Stocks Change</a>, Actual: 1.733&#xA0;M, Forecast: 0.399&#xA0;M, Previous: 5.192&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-refinery-crude-oil-daily-inputs-change">EIA Refinery Crude Oil Daily Inputs Change</a>, Actual: 0.428&#xA0;M, Previous: -0.129&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 15:30, USD, <a href="/en/economic-calendar/united-states/eia-refinery-utilization-rate-change">EIA Refinery Utilization Rate Change</a>, Actual: 1.8%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 16:30, USD, <a href="/en/economic-calendar/united-states/4-week-bill-auction">4-Week Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 16:30, USD, <a href="/en/economic-calendar/united-states/8-week-bill-auction">8-Week Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 17:00, USD, <a href="/en/economic-calendar/united-states/eia-natural-gas-storage-change">EIA Natural Gas Storage Change</a>, Actual: -24&#xA0;B, Forecast: 29&#xA0;B, Previous: 20&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 17:30, BRL, <a href="/en/economic-calendar/brazil/foreign-exchange-flows">Foreign Exchange Flows</a>, Actual: $​-1.535&#xA0;B, Forecast: $​-0.039&#xA0;B, Previous: $​1.294&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 18:00, USD, <a href="/en/economic-calendar/united-states/baker-hughes-us-oil-rig-count">Baker Hughes US Oil Rig Count</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 18:00, USD, <a href="/en/economic-calendar/united-states/baker-hughes-us-total-rig-count">Baker Hughes US Total Rig Count</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 18:00, USD, <a href="/en/economic-calendar/united-states/7-year-note-auction">7-Year Note Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 19:00, USD, <a href="/en/economic-calendar/united-states/fed-beige-book">Fed Beige Book</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.25 23:00, EUR, <a href="/en/economic-calendar/france/jobseekers-total">Jobseekers Total</a>, Actual: 3160.4&#xA0;K, Forecast: 3157.4&#xA0;K, Previous: 3192.5&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 00:00, USD, Thanksgiving Day</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 00:00, EUR, <a href="/en/economic-calendar/european-union/eu-leaders-summit">EU Leaders Summit</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 00:30, AUD, <a href="/en/economic-calendar/australia/private-new-capital-expenditure-qq">Private New Capital Expenditure q/q</a>, Actual: 12.2%, Forecast: 1.0%, Previous: -2.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 00:30, AUD, <a href="/en/economic-calendar/australia/building-capital-expenditure-qq">Building Capital Expenditure q/q</a>, Actual: 1.7%, Forecast: -1.4%, Previous: 3.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 00:30, AUD, <a href="/en/economic-calendar/australia/equipment-plant-machinery-capital-expenditure-qq">Equipment, Plant and Machinery Capital Expenditure q/q</a>, Actual: 23.1%, Forecast: 5.1%, Previous: -6.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 01:00, JPY, <a href="/en/economic-calendar/japan/boj-board-member-tamura-speech">BoJ Board Member Tamura Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 01:00, KRW, <a href="/en/economic-calendar/south-korea/bok-interest-rate-decision">BOK Interest Rate Decision</a>, Actual: 3.25%, Previous: 3.00%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 01:00, KRW, <a href="/en/economic-calendar/south-korea/bok-monetary-policy-board-meeting">BOK Monetary Policy Board Meeting</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 01:30, AUD, <a href="/en/economic-calendar/australia/rba-bulletin">RBA Bulletin</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, JPY, <a href="/en/economic-calendar/japan/coincident-index">Coincident Index</a>, Actual: 119.5, Forecast: 119.5, Previous: 119.5</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, JPY, <a href="/en/economic-calendar/japan/leading-index">Leading Index</a>, Actual: 116.5, Forecast: 116.4, Previous: 116.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, JPY, <a href="/en/economic-calendar/japan/coincident-index-mm">Coincident Index m/m</a>, Actual: 0.7%, Previous: 0.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, JPY, <a href="/en/economic-calendar/japan/leading-index-mm">Leading Index m/m</a>, Actual: -1.5%, Previous: -1.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, SGD, <a href="/en/economic-calendar/singapore/industrial-production-mm">Industrial Production m/m</a>, Actual: 7.1%, Forecast: 0.8%, Previous: -3.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 05:00, SGD, <a href="/en/economic-calendar/singapore/industrial-production-yy">Industrial Production y/y</a>, Actual: 6.1%, Forecast: 1.2%, Previous: 5.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:00, EUR, <a href="/en/economic-calendar/germany/gfk-consumer-climate">GfK Consumer Climate</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:00, NOK, <a href="/en/economic-calendar/norway/gdp-qq">GDP q/q</a>, Actual: -0.3%, Forecast: 0.0%, Previous: 0.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:00, NOK, <a href="/en/economic-calendar/norway/gdp-yy">GDP y/y</a>, Actual: 0.9%, Forecast: 0.7%, Previous: 2.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:00, NOK, <a href="/en/economic-calendar/norway/gdp-mainland-qq">GDP Mainland q/q</a>, Actual: 0.1%, Forecast: 0.1%, Previous: 0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:30, CHF, <a href="/en/economic-calendar/switzerland/employment-level">Employment Level</a>, Forecast: 5.784&#xA0;M, Previous: 5.698&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 07:45, EUR, <a href="/en/economic-calendar/france/ppi-mm">PPI m/m</a>, Actual: 1.3%, Forecast: 2.5%, Previous: 1.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 08:30, HKD, <a href="/en/economic-calendar/hong-kong/exports-yy">Exports y/y</a>, Actual: 65.6%, Forecast: 64.6%, Previous: 64.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 08:30, HKD, <a href="/en/economic-calendar/hong-kong/imports-yy">Imports y/y</a>, Actual: 56.2%, Forecast: 64.8%, Previous: 57.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 08:30, HKD, <a href="/en/economic-calendar/hong-kong/trade-balance">Trade Balance</a>, Actual: HK$​-19.300&#xA0;B, Forecast: HK$​-31.939&#xA0;B, Previous: HK$​-46.333&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:00, EUR, <a href="/en/economic-calendar/european-union/ecb-m3-money-supply-yy">ECB M3 Money Supply y/y</a>, Actual: 3.6%, Forecast: 3.2%, Previous: 3.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:00, EUR, <a href="/en/economic-calendar/european-union/ecb-households-loans-yy">ECB Households Loans y/y</a>, Actual: 3.1%, Forecast: 3.1%, Previous: 3.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:00, EUR, <a href="/en/economic-calendar/european-union/ecb-non-financial-corporations-loans-yy">ECB Non-Financial Corporations Loans y/y</a>, Actual: 4.5%, Forecast: 3.9%, Previous: 4.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:00, EUR, <a href="/en/economic-calendar/european-union/ecb-private-sector-loans-yy">ECB Private Sector Loans y/y</a>, Actual: 4.3%, Forecast: 4.2%, Previous: 4.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:00, EUR, <a href="/en/economic-calendar/european-union/ecb-president-lagarde-speech">ECB President Lagarde Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:30, ZAR, <a href="/en/economic-calendar/south-africa/ppi-mm">PPI m/m</a>, Actual: 1.7%, Forecast: -0.7%, Previous: -0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 09:30, ZAR, <a href="/en/economic-calendar/south-africa/ppi-yy">PPI y/y</a>, Actual: 8.1%, Forecast: 6.1%, Previous: 5.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 10:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-financial-stability-report">BoE Financial Stability Report</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 10:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-fpc-meeting-minutes">BoE FPC Meeting Minutes</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 10:31, EUR, <a href="/en/economic-calendar/italy/6-month-bot-auction">6-Month BOT Auction</a>, Actual: 3.005%, Previous: 2.567%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 11:30, BRL, <a href="/en/economic-calendar/brazil/current-account">Current Account</a>, Actual: $​-3.966&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 11:30, BRL, <a href="/en/economic-calendar/brazil/foreign-direct-investment">Foreign Direct Investment</a>, Actual: $​9.086&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, BRL, <a href="/en/economic-calendar/brazil/mid-month-cpi-mm">Mid-Month CPI m/m</a>, Actual: 0.22%, Forecast: 0.22%, Previous: 0.32%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, BRL, <a href="/en/economic-calendar/brazil/mid-month-cpi-yy">Mid-Month CPI y/y</a>, Actual: 4.64%, Forecast: 5.44%, Previous: 4.62%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, BRL, <a href="/en/economic-calendar/brazil/ppi-mm">PPI m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, BRL, <a href="/en/economic-calendar/brazil/ppi-yy">PPI y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, MXN, <a href="/en/economic-calendar/mexico/unemployment-rate">Unemployment Rate</a>, Forecast: 2.9%, Previous: 3.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:00, MXN, <a href="/en/economic-calendar/mexico/unemployment-rate-nsa">Unemployment Rate n.s.a.</a>, Forecast: 2.8%, Previous: 2.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:30, EUR, <a href="/en/economic-calendar/european-union/ecb-monetary-policy-meeting-accounts">ECB Monetary Policy Meeting Accounts</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 12:39, INR, <a href="/en/economic-calendar/india/rbi-m3-money-supply-yy">RBI M3 Money Supply y/y</a>, Actual: 16.2%, Forecast: 17.0%, Previous: 16.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:30, JPY, <a href="/en/economic-calendar/japan/tokyo-consumer-price-index-yy">Tokyo CPI y/y</a>, Actual: 2.8%, Forecast: 2.9%, Previous: 2.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:30, JPY, <a href="/en/economic-calendar/japan/tokyo-consumer-price-index-ex-food-energy-yy">Tokyo CPI excl. Food and Energy y/y</a>, Actual: 2.5%, Forecast: 2.4%, Previous: 2.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:30, JPY, <a href="/en/economic-calendar/japan/tokyo-consumer-price-index-ex-fresh-food-yy">Tokyo Core CPI y/y</a>, Actual: 2.9%, Forecast: 2.8%, Previous: 2.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:30, JPY, <a href="/en/economic-calendar/japan/tokyo-consumer-price-index-sa-mm">Tokyo CPI s.a. m/m</a>, Actual: 0.3%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:50, JPY, <a href="/en/economic-calendar/japan/foreign-bond-investment">Foreign Bond Investment</a>, Actual: ¥​423.5&#xA0;B, Previous: ¥​-436.7&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.26 23:50, JPY, <a href="/en/economic-calendar/japan/foreign-investment-in-japan-stocks">Foreign Investment in Japan Stocks</a>, Actual: ¥​-571.6&#xA0;B, Previous: ¥​-238.0&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 00:00, EUR, <a href="/en/economic-calendar/european-union/eu-leaders-summit">EU Leaders Summit</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 01:30, CNY, <a href="/en/economic-calendar/china/industrial-profit-ytd-yy">Industrial Profit YTD y/y</a>, Actual: 16.0%, Previous: 15.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:00, NOK, <a href="/en/economic-calendar/norway/retail-sales-mm">Retail Sales m/m</a>, Actual: 0.5%, Forecast: 0.1%, Previous: -0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:00, NOK, <a href="/en/economic-calendar/norway/retail-sales-yy">Retail Sales y/y</a>, Actual: -0.4%, Forecast: -1.9%, Previous: -1.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/cpi-mm">CPI m/m</a>, Actual: -0.7%, Forecast: 0.4%, Previous: 0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/cpi-yy">CPI y/y</a>, Actual: 2.9%, Forecast: 3.3%, Previous: 3.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/hicp-mm">HICP m/m</a>, Actual: -0.7%, Forecast: 0.4%, Previous: 0.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/hicp-yy">HICP y/y</a>, Actual: 3.2%, Forecast: 3.7%, Previous: 3.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/gdp-qq">GDP q/q</a>, Actual: -0.2%, Forecast: -0.1%, Previous: -0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/gdp-yy">GDP y/y</a>, Actual: -0.2%, Forecast: -0.1%, Previous: -0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/consumer-spending-mm">Consumer Spending m/m</a>, Actual: 0.0%, Forecast: 0.0%, Previous: -0.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 07:45, EUR, <a href="/en/economic-calendar/france/nonfarm-payrolls-qq">Nonfarm Payrolls q/q</a>, Actual: 0.0%, Forecast: -0.1%, Previous: -0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, EUR, <a href="/en/economic-calendar/spain/cpi-mm">CPI m/m</a>, Actual: -0.6%, Forecast: 0.5%, Previous: 0.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, EUR, <a href="/en/economic-calendar/spain/cpi-yy">CPI y/y</a>, Actual: 4.1%, Forecast: 4.9%, Previous: 4.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, EUR, <a href="/en/economic-calendar/spain/hicp-mm">HICP m/m</a>, Actual: -0.7%, Forecast: 0.2%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, EUR, <a href="/en/economic-calendar/spain/hicp-yy">HICP y/y</a>, Actual: 4.1%, Forecast: 4.9%, Previous: 4.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, EUR, <a href="/en/economic-calendar/spain/retail-sales-yy">Retail Sales y/y</a>, Actual: -1.0%, Forecast: -0.4%, Previous: -1.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, SEK, <a href="/en/economic-calendar/sweden/business-confidence">Business Confidence</a>, Actual: 108.0, Forecast: 108.8, Previous: 109.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, SEK, <a href="/en/economic-calendar/sweden/manufacturing-confidence">Manufacturing Confidence</a>, Actual: 107.7, Forecast: 112.4, Previous: 110.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, SEK, <a href="/en/economic-calendar/sweden/consumer-confidence">Consumer Confidence</a>, Actual: 90.3, Forecast: 86.3, Previous: 94.2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, SEK, <a href="/en/economic-calendar/sweden/inflation-expectations">Inflation Expectations</a>, Actual: 7.8%, Forecast: 8.5%, Previous: 7.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:00, SEK, <a href="/en/economic-calendar/sweden/economic-tendency-indicator">Economic Tendency Indicator</a>, Actual: 104.7, Forecast: 110.2, Previous: 107.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:55, EUR, <a href="/en/economic-calendar/germany/unemployment-change">Unemployment Change</a>, Actual: 9&#xA0;K, Forecast: 4&#xA0;K, Previous: 4&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:55, EUR, <a href="/en/economic-calendar/germany/unemployment-rate">Unemployment Rate</a>, Actual: 6.4%, Forecast: 6.4%, Previous: 6.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:55, EUR, <a href="/en/economic-calendar/germany/unemployment-nsa">Unemployment n.s.a.</a>, Actual: 2.936&#xA0;M, Forecast: 2.910&#xA0;M, Previous: 2.955&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 08:55, EUR, <a href="/en/economic-calendar/germany/unemployment">Unemployment</a>, Actual: 3.025&#xA0;M, Forecast: 3.008&#xA0;M, Previous: 3.016&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 09:00, EUR, <a href="/en/economic-calendar/italy/industrial-sales-mm">Industrial Sales m/m</a>, Actual: 3.0%, Forecast: -0.2%, Previous: -0.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 09:00, EUR, <a href="/en/economic-calendar/italy/industrial-sales-yy">Industrial Sales  y/y</a>, Actual: 5.6%, Forecast: 2.9%, Previous: 4.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 09:00, NOK, <a href="/en/economic-calendar/norway/nav-unemployment-rate-nsa">NAV Unemployment Rate n.s.a.</a>, Actual: 2.0%, Forecast: 2.0%, Previous: 2.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 09:00, NOK, <a href="/en/economic-calendar/norway/nav-unemployment-change">NAV Unemployment Change</a>, Actual: 79.347&#xA0;K, Forecast: 65.095&#xA0;K, Previous: 79.665&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/italy/trade-balance-non-eu">Trade Balance Non-EU</a>, Actual: €​2.337&#xA0;B, Previous: €​2.867&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/business-climate-indicator">Business Climate Indicator</a>, Actual: -0.01, Forecast: 0.03, Previous: 0.08</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/industrial-confidence-indicator">Industrial Confidence Indicator</a>, Actual: -5.1, Forecast: -3.3, Previous: -3.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/services-sentiment-indicator">Services Sentiment Indicator</a>, Actual: 4.8, Forecast: 4.1, Previous: 4.8</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/economic-sentiment-indicator">Economic Sentiment Indicator</a>, Actual: 95.8, Forecast: 94.9, Previous: 96.5</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/consumer-confidence-indicator">Consumer Confidence Index</a>, Actual: -16.9, Forecast: -16.9, Previous: -16.9</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/consumer-price-expectations">Consumer Price Expectations</a>, Actual: 30.0, Forecast: 41.3, Previous: 33.8</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:00, EUR, <a href="/en/economic-calendar/european-union/industry-selling-price-expectations">Industry Selling Price Expectations</a>, Actual: 25.0, Forecast: 25.1, Previous: 24.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:34, EUR, <a href="/en/economic-calendar/italy/5-year-btp-auction">5-Year BTP Auction</a>, Actual: 3.84%, Previous: 4.02%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 10:34, EUR, <a href="/en/economic-calendar/italy/10-year-btp-auction">10-Year BTP Auction</a>, Actual: 4.33%, Previous: 4.49%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 11:00, BRL, <a href="/en/economic-calendar/brazil/fgv-igp-m-inflation-index-mm">FGV IGP-M Inflation Index m/m</a>, Actual: 1.24%, Forecast: 0.11%, Previous: 1.47%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 11:30, BRL, <a href="/en/economic-calendar/brazil/bcb-bank-lending-mm">BCB Bank Lending m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 11:30, INR, <a href="/en/economic-calendar/india/bank-loan-growth-yy">Bank Loan Growth y/y</a>, Actual: 19.3%, Forecast: 19.1%, Previous: 19.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 11:30, INR, <a href="/en/economic-calendar/india/deposit-growth-yy">Deposit Growth y/y</a>, Actual: 16.4%, Forecast: 16.2%, Previous: 16.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 11:30, INR, <a href="/en/economic-calendar/india/foreign-exchange-reserves">Foreign Exchange Reserves</a>, Actual: $​700.898&#xA0;B, Forecast: $​718.957&#xA0;B, Previous: $​705.342&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 12:00, BRL, <a href="/en/economic-calendar/brazil/unemployment-rate-3-months">Unemployment Rate 3-months</a>, Actual: 5.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 12:00, MXN, <a href="/en/economic-calendar/mexico/trade-balance-nsa">Trade Balance n.s.a.</a>, Actual: $​0.298&#xA0;B, Forecast: $​1.897&#xA0;B, Previous: $​-0.606&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 12:00, MXN, <a href="/en/economic-calendar/mexico/trade-balance">Trade Balance</a>, Actual: $​2.068&#xA0;B, Forecast: $​1.238&#xA0;B, Previous: $​1.069&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 13:30, CAD, <a href="/en/economic-calendar/canada/current-account">Current Account</a>, Actual: $​4.482&#xA0;B, Forecast: $​8.424&#xA0;B, Previous: $​6.097&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 13:30, USD, <a href="/en/economic-calendar/united-states/wholesale-inventories">Wholesale Inventories m/m</a>, Actual: 0.9%, Forecast: 0.6%, Previous: 0.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 13:30, USD, <a href="/en/economic-calendar/united-states/goods-trade-balance">Goods Trade Balance</a>, Actual: $​-149.478&#xA0;B, Forecast: $​-118.456&#xA0;B, Previous: $​-135.081&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 13:30, USD, <a href="/en/economic-calendar/united-states/retail-inventories-mm">Retail Inventories m/m</a>, Actual: 0.8%, Forecast: 0.0%, Previous: 0.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 13:30, USD, <a href="/en/economic-calendar/united-states/retail-inventories-ex-autos-mm">Retail Inventories excl. Autos m/m</a>, Actual: 0.6%, Previous: 0.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 16:00, CAD, <a href="/en/economic-calendar/canada/budgetary-balance">Budget Balance</a>, Actual: $​-5.137&#xA0;B, Forecast: $​0.791&#xA0;B, Previous: $​-0.223&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.27 16:00, CAD, <a href="/en/economic-calendar/canada/budgetary-balance-fiscal-year">Budget Balance, Fiscal Year</a>, Actual: $​-10.499&#xA0;B, Forecast: $​-0.522&#xA0;B, Previous: $​-5.364&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 16:00, SGD, <a href="/en/economic-calendar/singapore/bank-loans">Bank Loans</a>, Forecast: S$​990.258&#xA0;B, Previous: S$​978.787&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:00, KRW, <a href="/en/economic-calendar/south-korea/industrial-production-mm">Industrial Production m/m</a>, Forecast: 5.4%, Previous: 9.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:00, KRW, <a href="/en/economic-calendar/south-korea/industrial-production-yy">Industrial Production y/y</a>, Forecast: 8.5%, Previous: 1.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:00, KRW, <a href="/en/economic-calendar/south-korea/retail-sales-mm">Retail Sales m/m</a>, Forecast: 1.4%, Previous: 3.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:00, KRW, <a href="/en/economic-calendar/south-korea/index-of-services-mm">Index of Services m/m</a>, Forecast: 1.3%, Previous: 0.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/retail-sales-mm">Retail Sales m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/retail-sales-yy">Retail Sales y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/large-retailers-sales-yy">Large Retailer&#x27;s Sales y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/industrial-production-mm">Industrial Production m/m</a>, Forecast: 0.2%, Previous: 2.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/industrial-production-yy">Industrial Production y/y</a>, Forecast: 1.8%, Previous: 1.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/industrial-production-forecast-1-month-ahead-mm">Industrial Production Forecast 1-month Ahead m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.29 23:50, JPY, <a href="/en/economic-calendar/japan/industrial-production-forecast-2-month-ahead-mm">Industrial Production Forecast 2-month Ahead m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:00, NZD, <a href="/en/economic-calendar/new-zealand/anz-business-confidence">ANZ Business Confidence</a>, Forecast: 43.0, Previous: 52.5</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:00, NZD, <a href="/en/economic-calendar/new-zealand/anz-activity-outlook">ANZ Activity Outlook</a>, Forecast: 43.8, Previous: 46.2</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:30, AUD, <a href="/en/economic-calendar/australia/business-inventories-qq">Business Inventories q/q</a>, Forecast: -0.1%, Previous: -0.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:30, AUD, <a href="/en/economic-calendar/australia/company-gross-operating-profits-qq">Company Gross Operating Profits q/q</a>, Forecast: 0.3%, Previous: 1.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:30, AUD, <a href="/en/economic-calendar/australia/company-profits-before-income-tax-qq">Company Profits Before Income Tax q/q</a>, Previous: 12.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:30, AUD, <a href="/en/economic-calendar/australia/rba-housing-credit-mm">RBA Housing Credit m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 00:30, AUD, <a href="/en/economic-calendar/australia/rba-private-sector-credit-mm">RBA Private Sector Credit m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 01:00, CNY, <a href="/en/economic-calendar/china/manufacturing-pmi">Manufacturing PMI</a>, Forecast: 48.6, Previous: 49.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 01:00, CNY, <a href="/en/economic-calendar/china/non-manufacturing-pmi">Non-Manufacturing PMI</a>, Forecast: 49.7, Previous: 49.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 01:00, CNY, <a href="/en/economic-calendar/china/composite-pmi">Composite PMI</a>, Previous: 49.7</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 01:00, CNY, <a href="/en/economic-calendar/china/foreign-direct-investment-ytd-yy">Foreign Direct Investment YTD y/y</a>, Forecast: -3.4%, Previous: -4.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 05:00, JPY, <a href="/en/economic-calendar/japan/construction-orders-yy">Construction Orders y/y</a>, Forecast: -8.8%, Previous: -11.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 05:00, JPY, <a href="/en/economic-calendar/japan/housing-starts-yy">Housing Starts y/y</a>, Forecast: -10.4%, Previous: -2.7%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 05:00, JPY, <a href="/en/economic-calendar/japan/annualized-housing-starts">Annualized Housing Starts</a>, Previous: 0.714&#xA0;M</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 06:00, ZAR, <a href="/en/economic-calendar/south-africa/sarb-private-sector-credit-yy">SARB Private Sector Credit y/y</a>, Forecast: 5.49%, Previous: 6.23%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 06:00, ZAR, <a href="/en/economic-calendar/south-africa/sarb-m3-money-supply-yy">SARB M3 Money Supply y/y</a>, Forecast: 7.38%, Previous: 7.93%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/import-price-index-mm">Import Price Index m/m</a>, Forecast: 1.5%, Previous: 2.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/import-price-index-yy">Import Price Index y/y</a>, Forecast: 12.3%, Previous: 10.4%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/export-price-index-mm">Export Price Index m/m</a>, Forecast: 0.2%, Previous: 0.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/export-price-index-yy">Export Price Index y/y</a>, Forecast: 5.7%, Previous: 5.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/retail-sales-mm">Retail Sales m/m</a>, Forecast: 0.1%, Previous: -2.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, EUR, <a href="/en/economic-calendar/germany/retail-sales-yy">Retail Sales y/y</a>, Forecast: -0.9%, Previous: -2.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, GBP, <a href="/en/economic-calendar/united-kingdom/nationwide-hpi-mm">Nationwide HPI m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 07:00, GBP, <a href="/en/economic-calendar/united-kingdom/nationwide-hpi-yy">Nationwide HPI y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 08:00, CHF, <a href="/en/economic-calendar/switzerland/gdp-qq">GDP q/q</a>, Forecast: 1.0%, Previous: 1.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 08:00, CHF, <a href="/en/economic-calendar/switzerland/gdp-yy">GDP y/y</a>, Forecast: 1.6%, Previous: 2.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 08:00, CHF, <a href="/en/economic-calendar/switzerland/kof-economic-barometer">KOF Economic Barometer</a>, Forecast: 104.0, Previous: 107.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 08:30, HKD, <a href="/en/economic-calendar/hong-kong/hkma-m3-money-supply-yy">HKMA M3 Money Supply y/y</a>, Forecast: 9.7%, Previous: 7.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 08:30, SEK, <a href="/en/economic-calendar/sweden/riksbank-financial-stability-report">Riksbank Financial Stability Report</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:00, EUR, <a href="/en/economic-calendar/italy/business-confidence">Business Confidence</a>, Forecast: 91.1, Previous: 91.9</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:00, EUR, <a href="/en/economic-calendar/italy/consumer-confidence">Consumer Confidence</a>, Forecast: 89.2, Previous: 90.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:00, EUR, <a href="/en/economic-calendar/spain/current-account">Current Account</a>, Forecast: €​3.431&#xA0;B, Previous: €​5.050&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-consumer-credit">BoE Consumer Credit m/m</a>, Forecast: £​2.030&#xA0;B, Previous: £​1.914&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-m4-money-supply-mm">BoE M4 Money Supply m/m</a>, Forecast: 0.4%, Previous: 0.1%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-mortgage-approvals">BoE Mortgage Approvals</a>, Forecast: 52.487&#xA0;K, Previous: 53.443&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-mortgage-lending">BoE Mortgage Lending m/m</a>, Forecast: £​4.807&#xA0;B, Previous: £​3.866&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 09:30, GBP, <a href="/en/economic-calendar/united-kingdom/boe-net-lending-to-individuals">BoE Net Lending to Individuals m/m</a>, Forecast: £​6.883&#xA0;B, Previous: £​5.780&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:00, INR, <a href="/en/economic-calendar/india/fiscal-balance">Fiscal Balance</a>, Previous: ₹​-7.144&#xA0;T</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:00, EUR, <a href="/en/economic-calendar/italy/cpi-mm">CPI m/m</a>, Forecast: 1.0%, Previous: 1.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:00, EUR, <a href="/en/economic-calendar/italy/cpi-yy">CPI y/y</a>, Forecast: 5.8%, Previous: 5.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:00, EUR, <a href="/en/economic-calendar/italy/hicp-mm">HICP m/m</a>, Forecast: 0.8%, Previous: 1.2%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:00, EUR, <a href="/en/economic-calendar/italy/hicp-yy">HICP y/y</a>, Forecast: 6.1%, Previous: 5.6%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 10:30, INR, <a href="/en/economic-calendar/india/gdp-yy">GDP y/y</a>, Forecast: 6.5%, Previous: 7.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:00, EUR, <a href="/en/economic-calendar/italy/ppi-mm">PPI m/m</a>, Forecast: 1.9%, Previous: 2.9%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:00, EUR, <a href="/en/economic-calendar/italy/ppi-yy">PPI y/y</a>, Forecast: 16.3%, Previous: 13.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:30, BRL, <a href="/en/economic-calendar/brazil/bcb-focus-market-report">BCB Focus Market Report</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:30, BRL, <a href="/en/economic-calendar/brazil/nominal-budget-balance">Nominal Budget Balance</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:30, BRL, <a href="/en/economic-calendar/brazil/primary-budget-balance">Primary Budget balance</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:30, BRL, <a href="/en/economic-calendar/brazil/net-debt-gdp-ratio">Net Debt - GDP Ratio</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 11:30, INR, <a href="/en/economic-calendar/india/rbi-monetary-credit-information-review">RBI Monetary and Credit Information Review</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:00, EUR, <a href="/en/economic-calendar/germany/cpi-mm">CPI m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:00, EUR, <a href="/en/economic-calendar/germany/cpi-yy">CPI y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:00, EUR, <a href="/en/economic-calendar/germany/hicp-mm">HICP m/m</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:00, EUR, <a href="/en/economic-calendar/germany/hicp-yy">HICP y/y</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:30, CAD, <a href="/en/economic-calendar/canada/gdp-mm">GDP m/m</a>, Forecast: 0.0%, Previous: 0.0%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:30, CAD, <a href="/en/economic-calendar/canada/gdp-qq">GDP q/q</a>, Forecast: 0.0%, Previous: 0.8%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:30, CAD, <a href="/en/economic-calendar/canada/gdp-implicit-price-qq">GDP Implicit Price Index q/q</a>, Forecast: 1.5%, Previous: 2.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:30, CAD, <a href="/en/economic-calendar/canada/gdp-yy">GDP y/y</a>, Forecast: 1.5%, Previous: 1.5%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:30, CAD, <a href="/en/economic-calendar/canada/gdp-annualized-qq">GDP Annualized q/q</a>, Forecast: 0.8%, Previous: 3.3%</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:50, EUR, <a href="/en/economic-calendar/france/3-month-btf-auction">3-Month BTF Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:50, EUR, <a href="/en/economic-calendar/france/6-month-btf-auction">6-Month BTF Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 13:50, EUR, <a href="/en/economic-calendar/france/12-month-btf-auction">12-Month BTF Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 14:30, EUR, <a href="/en/economic-calendar/european-union/ecb-president-lagarde-speech">ECB President Lagarde Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 14:45, USD, <a href="/en/economic-calendar/united-states/chicago-pmi">MNI Chicago Business Barometer</a>, Forecast: 60.9, Previous: 55.3</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 15:30, USD, <a href="/en/economic-calendar/united-states/dallas-fed-manufacturing-business-index">Dallas Fed Manufacturing Index</a>, Forecast: 7.3, Previous: 13.4</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 16:30, USD, <a href="/en/economic-calendar/united-states/3-month-bill-auction">3-Month Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 16:30, USD, <a href="/en/economic-calendar/united-states/6-month-bill-auction">6-Month Bill Auction</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 16:30, EUR, <a href="/en/economic-calendar/european-union/ecb-president-lagarde-speech">ECB President Lagarde Speech</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, AUD, <a href="/en/economic-calendar/australia/cftc-aud-non-commercial-net-positions">CFTC AUD Non-Commercial Net Positions</a>, Previous: -182.1&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, BRL, <a href="/en/economic-calendar/brazil/cftc-brl-non-commercial-net-positions">CFTC BRL Non-Commercial Net Positions</a>, Previous: 49.6&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, CAD, <a href="/en/economic-calendar/canada/cftc-cad-non-commercial-net-positions">CFTC CAD Non-Commercial Net Positions</a>, Previous: -45.0&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, JPY, <a href="/en/economic-calendar/japan/cftc-jpy-non-commercial-net-positions">CFTC JPY Non-Commercial Net Positions</a>, Previous: 116.3&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, MXN, <a href="/en/economic-calendar/mexico/fiscal-balance">Fiscal Balance</a>, Forecast: Mex$​-0.900&#xA0;B, Previous: Mex$​-222.338&#xA0;B</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, MXN, <a href="/en/economic-calendar/mexico/cftc-mxn-non-commercial-net-positions">CFTC MXN Non-Commercial Net Positions</a>, Previous: 25.2&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, NZD, <a href="/en/economic-calendar/new-zealand/cftc-nzd-non-commercial-net-positions">CFTC NZD Non-Commercial Net Positions</a>, Previous: -63.2&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, ZAR, <a href="/en/economic-calendar/south-africa/cftc-zar-non-commercial-net-positions">CFTC ZAR Non-Commercial Net Positions</a>, Previous: 8.5&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, CHF, <a href="/en/economic-calendar/switzerland/cftc-chf-non-commercial-net-positions">CFTC CHF Non-Commercial Net Positions</a>, Previous: -8.3&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, GBP, <a href="/en/economic-calendar/united-kingdom/cftc-gbp-non-commercial-net-positions">CFTC GBP Non-Commercial Net Positions</a>, Previous: -32.3&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-copper-non-commercial-net-positions">CFTC Copper Non-Commercial Net Positions</a>, Previous: 17.8&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-silver-non-commercial-net-positions">CFTC Silver Non-Commercial Net Positions</a>, Previous: 18.3&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-gold-non-commercial-net-positions">CFTC Gold Non-Commercial Net Positions</a>, Previous: 166.1&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-crude-oil-non-commercial-net-positions">CFTC Crude Oil Non-Commercial Net Positions</a>, Previous: 63.1&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-sp-500-non-commercial-net-positions">CFTC S&amp;P 500 Non-Commercial Net Positions</a>, Previous: -94.0&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-aluminium-non-commercial-net-positions">CFTC Aluminium Non-Commercial Net Positions</a>, Previous: -1.8&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-corn-non-commercial-net-positions">CFTC Corn Non-Commercial Net Positions</a>, Previous: 79.8&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-natural-gas-non-commercial-net-positions">CFTC Natural Gas Non-Commercial Net Positions</a>, Previous: -263.0&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-soybeans-non-commercial-net-positions">CFTC Soybeans Non-Commercial Net Positions</a>, Previous: 145.8&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-wheat-non-commercial-net-positions">CFTC Wheat Non-Commercial Net Positions</a>, Previous: -59.5&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, USD, <a href="/en/economic-calendar/united-states/cftc-nasdaq-100-non-commercial-net-positions">CFTC Nasdaq 100 Non-Commercial Net Positions</a>, Previous: 4.3&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 20:30, EUR, <a href="/en/economic-calendar/european-union/cftc-eur-non-commercial-net-positions">CFTC EUR Non-Commercial Net Positions</a>, Previous: -142.7&#xA0;K</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 22:00, AUD, <a href="/en/economic-calendar/australia/commonwealth-bank-manufacturing-pmi">S&amp;P Global Manufacturing PMI</a>, Forecast: 50.9, Previous: 49.6</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 23:30, JPY, <a href="/en/economic-calendar/japan/unemployment-rate">Unemployment Rate</a></div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 23:30, JPY, <a href="/en/economic-calendar/japan/jobs-to-applicants-ratio">Jobs to Applicants Ratio</a>, Forecast: 1.19, Previous: 1.19</div>
+        <div class="ec-table__item ec-table__item_inline">2026.11.30 23:50, JPY, <a href="/en/economic-calendar/japan/capital-spending-yy">Capital Spending y/y</a>, Forecast: 2.0%, Previous: 1.6%</div>
+  </div>
+</div>
+  
+
+    <div class="section__faq" id="ec_faq" itemscope itemtype="https://schema.org/FAQPage">
+  <h2 class="section__faq__title" itemprop="name">Frequently Asked Questions</h2>
+  <div class="section__faq__list">
+    <div itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h3>
+        <button class="section__faq__question"
+                type="button"
+                id="ec_faq_question_1"
+                aria-expanded="false"
+                aria-controls="ec_faq_answer_1"
+                itemprop="name">What is the Economic Calendar?</button>
+      </h3>
+      <div class="section__faq__answer"
+           id="ec_faq_answer_1"
+           role="region"
+           aria-labelledby="ec_faq_question_1"
+           itemscope
+           itemprop="acceptedAnswer"
+           itemtype="https://schema.org/Answer"
+           hidden>
+        <span itemprop="text">The Economic Calendar is a schedule of important economic events and publications that affect financial markets. It includes information on interest rates, employment reports, inflation and other key indicators. With the built-in calendar and a <a href="https://www.mql5.com/en/economic-calendar/widgets" target="_blank">special widget</a> for MetaTrader 5, you can always stay up to date with current news and quickly make informed trading decisions.</span>
+      </div>
+    </div>
+    <div itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h3>
+        <button class="section__faq__question"
+                type="button"
+                id="ec_faq_question_2"
+                aria-expanded="false"
+                aria-controls="ec_faq_answer_2"
+                itemprop="name">How to read the Forex Economic Calendar?</button>
+      </h3>
+      <div class="section__faq__answer"
+           id="ec_faq_answer_2"
+           role="region"
+           aria-labelledby="ec_faq_question_2"
+           itemscope
+           itemprop="acceptedAnswer"
+           itemtype="https://schema.org/Answer"
+           hidden>
+        <span itemprop="text">The Economic Calendar shows the time, date and significance of economic news and statistics that affect the foreign exchange market. Make sure to pay attention to forecast and actual vales, as well as the event importance (low, medium or high). The built-in MetaTrader 5 calendar and the <a href="https://www.mql5.com/en/economic-calendar/widgets" target="_blank">convenient widget</a> allow traders to easily track such events directly in the trading terminal or on their websites.</span>
+      </div>
+    </div>
+    <div itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h3>
+        <button class="section__faq__question"
+                type="button"
+                id="ec_faq_question_3"
+                aria-expanded="false"
+                aria-controls="ec_faq_answer_3"
+                itemprop="name">How to trade using the Economic Calendar?</button>
+      </h3>
+      <div class="section__faq__answer"
+           id="ec_faq_answer_3"
+           role="region"
+           aria-labelledby="ec_faq_question_3"
+           itemscope
+           itemprop="acceptedAnswer"
+           itemtype="https://schema.org/Answer"
+           hidden>
+        <span itemprop="text">The Economic Calendar is used to trade on news or to avoid risks associated with market volatility at the time of data release. For example, if actual values differ greatly from forecast ones, the market may react sharply, which opens up opportunities for short-term trading. Install the convenient <a href="https://www.mql5.com/en/economic-calendar/widgets" target="_blank">economic calendar widget</a> for MetaTrader 5 to always respond to important events in a timely manner.</span>
+      </div>
+    </div>
+  </div>
+</div>
+  
+
+  </div>
+</div>
+  
+
+    </div>
+  </main>
+
+
+<footer class="footer desktop" id="footer">
+  <ul class="links links_desktop">
+      <li id="navFooterCommunity">
+        <nav aria-label="Website: Sections">
+          <ul>
+            <li><a href="https://web.metatrader.app/terminal?mode=demo&amp;lang=en" target="_blank" rel="nofollow noopener" data-fz-event="MQL5+Footer+Trading">Online trading / WebTerminal</a></li>
+            <li><a href="/en/code" data-fz-event="MQL5+Footer+CodeBase">Free technical indicators and robots</a></li>
+            <li><a href="/en/articles" data-fz-event="MQL5+Footer+Articles">Articles about programming and trading</a></li>
+            <li><a href="/en/job" data-fz-event="MQL5+Footer+Job">Order trading robots on the Freelance</a></li>
+            <li><a href="/en/market" data-fz-event="MQL5+Footer+Market">Market of Expert Advisors and applications&#x9;</a></li>
+            <li><a href="/en/signals" data-fz-event="MQL5+Footer+Signals">Follow forex signals</a></li>
+            <li><a href="/en/vps" data-fz-event="MQL5+Footer+VPS">Low latency forex VPS</a></li>
+            <li><a href="/en/forum" data-fz-event="MQL5+Footer+Forum">Traders forum</a></li>
+            <li><a href="/en/blogs" data-fz-event="MQL5+Footer+Blogs">Trading blogs</a></li>
+            <li><a rel="nofollow" href="/en/charts" data-fz-event="MQL5+Footer+Charts">Charts</a></li>
+            <li><a href="/en/widgets" data-fz-event="MQL5+Footer+Widgets">Free widgets</a></li>
+          </ul>
+        </nav>
+      </li>
+      <li id="navFooterMt5">
+        <nav aria-label="MetaTrader 5 Trade Platform">
+          <ul>
+            <li><a rel="nofollow noopener" href="https://www.metatrader5.com" data-fz-event="MQL5+Footer+MetaTrader+5"><span class="nobr">MetaTrader 5</span> Trading Platform</a></li>
+            <li><a rel="nofollow noopener" href="https://www.metatrader5.com/en/releasenotes" data-fz-event="MQL5+Footer+MetaTrader+5"><span class="nobr">MetaTrader 5</span> latest updates</a></li>
+            <li><a rel="nofollow noopener" href="https://www.metatrader5.com/en/news" data-fz-event="MQL5+Footer+MetaTrader+5">News, implementations and technology</a></li>
+            <li><a rel="nofollow noopener" href="https://www.metatrader5.com/en/terminal/help" data-fz-event="MQL5+Footer+MetaTrader+5"><span class="nobr">MetaTrader 5</span> User Manual</a></li>
+            <li><a href="/en/docs" data-fz-event="MQL5+Footer+Docs">MQL5 language of trading strategies</a></li>
+            <li><a rel="nofollow noopener" href="https://cloud.mql5.com" data-fz-event="MQL5+Footer+Cloud">MQL5 Cloud Network</a></li>
+            <li><a rel="noopener" href="https://forge.mql5.io/?lang=en" data-fz-event="MQL5+Footer+Forge" target="_blank">MQL5 Algo Forge</a></li>
+              <li><a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe?utm_source=www.mql5.com&amp;utm_campaign=download" data-fz-event="MetaTrader+5+Desktop+Download+Footer">Download <span class="nobr">MetaTrader 5</span></a></li>
+              <li><a rel="nofollow noopener" href="https://www.metatrader5.com/en/terminal/help/start_advanced/installation" data-fz-event="MQL5+Footer+MetaTrader+5">Install Platform</a></li>
+              <li><a rel="nofollow noopener" href="https://www.metatrader5.com/en/terminal/help/start_advanced/deinstallation" data-fz-event="MQL5+Footer+MetaTrader+5">Uninstall Platform</a></li>
+          </ul>
+        </nav>
+
+      </li>
+    <li id="navFooterWebsite">
+        <nav aria-label="Website">
+          <ul>
+            <li><a rel="nofollow" href="/en/about" data-fz-event="MQL5+Footer+About">About</a></li>
+              <li><a href="/en/wall" data-fz-event="MQL5+Footer+Wall">Timeline</a></li>
+            <li><a rel="nofollow" href="/en/about/terms" data-fz-event="MQL5+Footer+About">Terms and Conditions</a></li>
+            <li><a rel="nofollow" href="/en/about/autopayments" data-fz-event="MQL5+Footer+About">Recurring Payment Agreement</a></li>
+            <li><a rel="nofollow" href="/en/about/agencyagreement" data-fz-event="MQL5+Footer+About">Agency Agreement – Offer</a></li>
+            <li><a rel="nofollow" href="/en/about/privacy" data-fz-event="MQL5+Footer+About">Privacy and Data Protection Policy</a></li>
+            <li><a href="/en/data-sources" data-fz-event="MQL5+Footer+DataSources">Data Sources</a></li>
+            <li><a rel="nofollow" href="/en/about/cookies" data-fz-event="MQL5+Footer+About">Cookies Policy</a></li>
+            <li>
+                <a rel="nofollow" href="/en/contact" data-fz-event="MQL5+Footer+Contacts">Contacts and requests</a>
+            </li>
+          </ul>
+        </nav>
+    </li>
+
+      <li>
+        <div class="footer__products">
+          <div class="footer__product">
+            <a target="_blank" rel="nofollow noopener" href="https://www.metatrader5.com" class="footer__product-name">MetaTrader 5</a>
+            <div class="footer__product-links">
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon windows" data-fz-event="MetaTrader+5+Desktop+Download+Footer"><div class="footer__product-link-hint footer__product-link-hint-short">Download MetaTrader 5 for Windows</div></a>
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/MetaTrader5.pkg.zip?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon macos" data-fz-event="MetaTrader+5+Desktop+Download+Footer"><div class="footer__product-link-hint footer__product-link-hint-short">Download MetaTrader 5 for MacOS</div></a>
+            <a rel="nofollow noopener" href="https://www.mql5.com/en/articles/625?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon linux" data-fz-event="MetaTrader+5+Desktop+Download+Footer"><div class="footer__product-link-hint footer__product-link-hint-short">Download MetaTrader 5 for Linux</div></a>
+            <a rel="nofollow noopener" href="https://web.metatrader.app/terminal?mode=demo&amp;lang=en" class="icon web"><div  class="footer__product-link-hint footer__product-link-hint-short">Open MetaTrader 5 WebTerminal</div></a>
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mt5/ios?utm_source=www.mql5.com&amp;utm_campaign=install.metaquotes&amp;hl=en" class="icon ios" data-fz-event="MetaTrader+5+iOS+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/c1c4cd9cbd49e9f1.png)">Scan to install from App Store</div></a>
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mt5/android?utm_source=www.mql5.com&amp;utm_campaign=install.metaquotes&amp;hl=en" class="icon android" data-fz-event="MetaTrader+5+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/afc2bab603ef62e7.png)">Scan to install from Google Play</div></a>
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mt5/android/app-gallery?utm_source=www.mql5.com&amp;utm_campaign=install.metaquotes" class="icon huawei" data-fz-event="MetaTrader+5+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/bd10f45a3d61c404.png)">Scan to install from Huawei AppGallery</div></a>
+            <a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=www.mql5.com&amp;utm_campaign=install.metaquotes" class="icon ark" data-fz-event="MetaTrader+5+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/253081c4da455e66.png)">Scan to get Android APK file</div></a>
+            </div>
+          </div>
+          <div>
+            <div class="footer__product">
+              <a target="_blank" rel="nofollow noopener" href="https://www.metatrader5.com/en/news/2270" class="footer__product-name">MQL5 Channels</a>
+              <div class="footer__product-links">
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mql5.channels/ios?utm_source=www.mql5.com&amp;utm_campaign=download&amp;hl=en" class="icon ios" data-fz-event="MQL5+Channels+iOS+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/1b697989dc2445d5.png)">Scan to install from App Store</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mql5.channels/android?utm_source=www.mql5.com&amp;utm_campaign=download&amp;hl=en" class="icon android" data-fz-event="MQL5+Channels+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/aa3876298bf4b95b.png)">Scan to install from Google Play</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/mql5.channels/android/app-gallery?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon huawei" data-fz-event="MQL5+Channels+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/0843a8a2e12f9b78.png)">Scan to install from Huawei AppGallery</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.software.corp/mql5channels/mql5channels.apk?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon ark" data-fz-event="MQL5+Channels+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/21805012f0baa519.png)">Scan to get Android APK file</div></a>
+              </div>
+            </div>
+            <div class="footer__product">
+              <a target="_blank" rel="nofollow noopener" href="https://www.tradays.com/en/download?utm_source=www.mql5.com&amp;utm_campaign=download" data-fz-event="MQL5+Footer+Download+Tradays" class="footer__product-name">Economic Calendar</a>
+              <div class="footer__product-links">
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/tradays/ios?utm_source=www.mql5.com&amp;utm_campaign=download&amp;hl=en" class="icon ios" data-fz-event="Tradays+iOS+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/93dbd287c43b0f0e.png)">Scan to install from App Store</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/tradays/android?utm_source=www.mql5.com&amp;utm_campaign=download&amp;hl=en" class="icon android" data-fz-event="Tradays+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/009272874cc05ac8.png)">Scan to install from Google Play</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/mobile/tradays/android/app-gallery?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon huawei" data-fz-event="Tradays+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/df384f0c0ea46413.png)">Scan to install from Huawei AppGallery</div></a>
+              <a rel="nofollow noopener" href="https://download.terminal.free/cdn/web/metaquotes.software.corp/tradays/tradays.apk?utm_source=www.mql5.com&amp;utm_campaign=download" class="icon ark" data-fz-event="Tradays+Android+Download+Footer"><div class="footer__product-link-hint" style="background-image: url(https://c.mql5.com/qr/fe67645e20910571.png)">Scan to get Android APK file</div></a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer__networks">
+          <a href="https://www.facebook.com/mql5.community/" target="_blank" rel="nofollow" title="Facebook"><i class="icons-networks icons-networks_fb"></i></a>
+          <a href="https://t.me/mql5dev" target="_blank" rel="nofollow" title="Telegram"><i class="icons-networks icons-networks_tg"></i></a>
+          <a href="https://x.com/mql5com" target="_blank" rel="nofollow" title="X (Twitter)"><i class="icons-networks icons-networks_tw"></i></a>
+          <a href="https://www.youtube.com/@MetaQuotesOfficial" target="_blank" rel="nofollow" title="YouTube"><i class="icons-networks icons-networks_yt"></i></a>
+          <a href="https://www.linkedin.com/company/mql5" target="_blank" rel="nofollow" title="LinkedIn"><i class="icons-networks icons-networks_linkedin"></i></a>
+          <span>Subscribe to algotrading news</span>
+        </div>
+  
+        <div class="footer__other">
+          <div class="footer__not-a-broker">Not a broker, no real trading accounts</div>
+          <div class="copyright">35 Dodekanisou str, Germasogeia, 4043,&nbsp;Limassol,&nbsp;Cyprus</div>
+          <div class="copyright">Copyright 2000-2026, <span class="nobr">MetaQuotes Ltd</span></div>
+        </div>
+      </li>
+  </ul>
+</footer>
+
+
+  <div class="shadow-layer" id="layer"></div>
+      
+  
+  <script>
+    mqGlobal.AddOnReady(function () { Mql5Cookie.init('mql5.com','5057502619105672730'); });
+    mqGlobal.AddOnReady(function(){Calendar.enableCheckedLast('economicCalendarFilterCurrency');Calendar.enableCheckedLast('economicCalendarFilterImportance');Calendar.loadFiltersFromLocalStorage();Calendar.filterDateChecked();Calendar.addEventGetCalendar("economicCalendarFilterImportance",false,Calendar.saveImportanceFilterToLocalStorage);Calendar.addEventGetCalendar("economicCalendarFilterCurrency",false,Calendar.saveCurrencyFilterToLocalStorage);Calendar.addEventGetCalendar("economicCalendarFilterDate",true);Calendar.DatePickerFilter=new calendarDatePicker('filterDateInput',{month:["January","February","March","April","May","June","July","August","September","October","November","December"],monthGenitive:["January","February","March","April","May","June","July","August","September","October","November","December"],monthShort:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],begin:"Begin date:",end:"End date:",cancel:"Cancel",apply:"Save",errorMaxRange:"Max range: {0} days",daysWeek:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],errorInvalidRange:"Invalid range"},90,Calendar.makeCurrentDateAsDefaultLocalDate,Calendar.getCalendarForCustomPeriod);});window.fz("show","vgckrufggwxdtfscpyalmenexmvhljduja");mqGlobal.AddOnReady(function(){Calendar.zones=[{"code":"DEFAULT","name":"Browser Time Zone","offset":0},{"code":"GMT-12","name":"(GMT - 12:00) Eniwetok, Kwajalein","offset":-720},{"code":"GMT-11","name":"(GMT - 11:00) Midway Island","offset":-660},{"code":"GMT-10","name":"(GMT - 10:00) Hawaii","offset":-600},{"code":"GMT-9-30","name":"(GMT - 9:30) Marquesas Islands","offset":-570},{"code":"GMT-9","name":"(GMT - 9:00) Alaska","offset":-540},{"code":"GMT-8","name":"(GMT - 8:00) Pacific Time (US & Canada)","offset":-480},{"code":"GMT-7","name":"(GMT - 7:00) Mountain Time (US & Canada)","offset":-420},{"code":"GMT-6","name":"(GMT - 6:00) Central Time (US & Canada), Mexico City","offset":-360},{"code":"GMT-5","name":"(GMT - 5:00) Eastern Time (US & Canada), Bogota, Lima","offset":-300},{"code":"GMT-4","name":"(GMT - 4:00) Atlantic Time (Canada), La Paz, Santiago, Caracas","offset":-240},{"code":"GMT-3-30","name":"(GMT - 3:30) Newfoundland","offset":-210},{"code":"GMT-3","name":"(GMT - 3:00) Brazil, Buenos Aires, Georgetown","offset":-180},{"code":"GMT-2","name":"(GMT - 2:00) Mid-Atlantic","offset":-120},{"code":"GMT-1","name":"(GMT - 1:00) Azores, Cape Verde Islands","offset":-60},{"code":"GMT-0","name":"(GMT) Western Europe Time, London, Lisbon, Casablanca","offset":0},{"code":"GMT+1","name":"(GMT + 1:00) Brussels, Copenhagen, Madrid, Paris","offset":60},{"code":"GMT+2","name":"(GMT + 2:00) South Africa, Jerusalem, Kaliningrad","offset":120},{"code":"GMT+3","name":"(GMT + 3:00) Baghdad, Riyadh, Moscow","offset":180},{"code":"GMT+3-30","name":"(GMT + 3:30) Tehran","offset":210},{"code":"GMT+4","name":"(GMT + 4:00) Abu Dhabi, Muscat, Baku, Tbilisi","offset":240},{"code":"GMT+4-30","name":"(GMT + 4:30) Kabul","offset":270},{"code":"GMT+5","name":"(GMT + 5:00) Islamabad, Karachi, Tashkent, Yekaterinburg","offset":300},{"code":"GMT+5-30","name":"(GMT + 5:30) Mumbai, Kolkata, Colombo, New Delhi","offset":330},{"code":"GMT+5-45","name":"(GMT + 5:45) Kathmandu","offset":345},{"code":"GMT+6","name":"(GMT + 6:00) Almaty, Dhaka","offset":360},{"code":"GMT+6-30","name":"(GMT + 6:30) Yangon, Cocos Islands","offset":390},{"code":"GMT+7","name":"(GMT + 7:00) Bangkok, Hanoi, Jakarta","offset":420},{"code":"GMT+8","name":"(GMT + 8:00) Beijing, Perth, Singapore, Hong Kong","offset":480},{"code":"GMT+8-30","name":"(GMT + 8:30) Pyongyang","offset":510},{"code":"GMT+8-45","name":"(GMT + 8:45) Eucla","offset":525},{"code":"GMT+9","name":"(GMT + 9:00) Tokyo, Seoul, Osaka, Sapporo, Yakutsk","offset":540},{"code":"GMT+9-30","name":"(GMT + 9:30) Adelaide, Darwin","offset":570},{"code":"GMT+10","name":"(GMT + 10:00) Eastern Australia, Guam, Vladivostok","offset":600},{"code":"GMT+10-30","name":"(GMT + 10:30) Lord Howe Island","offset":630},{"code":"GMT+11","name":"(GMT + 11:00) Solomon Islands","offset":660},{"code":"GMT+12","name":"(GMT + 12:00) Auckland, Wellington, Fiji, Kamchatka","offset":720},{"code":"GMT+12-45","name":"(GMT + 12:45) Chatham Islands","offset":765},{"code":"GMT+13","name":"(GMT + 13:00) Samoa, Nuku'alofa","offset":780},{"code":"GMT+14","name":"(GMT + 14:00) Kiritimati Island","offset":840}];Calendar.phrases.EventTitle="Events for";Calendar.phrases.WidgetTitle="Place on website";Calendar.phrases.NoEventsLabel="No events";Calendar.phrases.RevisedFromLabel="Revised from";Calendar.phrases.Months=["January","February","March","April","May","June","July","August","September","October","November","December"];Calendar.phrases.MonthsShort=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];Calendar.phrases.Days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];Calendar.phrases.TimeModes=["","All day","Unknown","tent."];Calendar.phrases.ActualTooltipMore="Exceeds the forecast by";Calendar.phrases.ActualTooltipLess="Less than the forecast by";Calendar.phrases.low="Low";Calendar.phrases.medium="Medium";Calendar.phrases.high="High";Calendar.phrases.none="Holidays";if(Calendar.zones.length>0){Calendar.zones[0].name+=" ("+DatesCore.getDefaultLocalOffset()+")";}Calendar.restoreTimeZone();Calendar.displayCurrentTime("economicCalendarTableColumnTime");Calendar.TimeZoneSettings=new Calendar.blockSettingsDate("economicCalendarTableColumnTime",Calendar.setTimeZone,Calendar.currentTime,{currentTime:"Current time:",timeZone:"Time zone:",timeFormat:"Time format:",cancel:"Cancel",save:"Save",timeMode:["am/pm","24 hours"]},function(){if(Calendar.DatePickerFilter)Calendar.DatePickerFilter.hide();});Calendar.TimeZoneSettings.set(Calendar.date.timeZone);Calendar.DataUrl="/en/economic-calendar/content";Calendar.SettingsUrl="/en/economic-calendar/timezone";setInterval(function(){Calendar.displayCurrentTime("economicCalendarTableColumnTime")},1000);});document.querySelectorAll("#ec_faq .section__faq__question").forEach(button=>button.addEventListener("click",toggle));function toggle(e){const button=e.currentTarget;const answer=document.getElementById(button.getAttribute("aria-controls"));if(!answer){return;}const expanded=button.getAttribute("aria-expanded")==="true";button.setAttribute("aria-expanded",String(!expanded));button.closest("h3").classList.toggle("on",!expanded);answer.hidden=expanded;};mqGlobal.AddOnReady(function(){Calendar.setInitialDateRange(1,1795392000000,1795996799000,true);Calendar.getCalendar();Calendar.UpdaterUrl="/en/economic-calendar/value";Calendar.tooltip($('economicCalendarTable'),function(element){return element.id&&(element.id.indexOf('actualValue')>=0||element.id.indexOf('prevValue')>=0);},null,'data-tooltip');});window.fz("show","bfogggabsofabcpxuzmgaibarmaxasdrj");mqGlobal.AddOnReady(function(){window.floatVerticalPanelNode=FloatVerticalPanel('This website uses cookies. Learn more about our <a href="/en/about/cookies">Cookies Policy</a>.','cookie_accept');});mqGlobal.AddOnReady(function(){window.initAddCopyButtonsToCodes('Copy to Clipboard');});
+    if (typeof Attach !== "undefined")
+      Attach.setAcceptFilter(".mq4,.jpeg,.webp,.gif,.mqproj,.txt,.log,.set,.mqh,.sqlite,.ex5,.mp4,.onnx,.webm,.png,.mq5,.ipynb,.mt5,.ex4,.jpg,.py,.csv,.ini,.zip,.tpl,.md,.cl");
+  </script>
+  <div class="b-fixed-mt" id="bFixedMt" style="display: none;">
+    
+  </div>
+  <script type="application/ld&#x2B;json">
+    [{"@context":"https://schema.org","@type":"ItemList","itemListElement":[{"@type":"SiteNavigationElement","position":1,"name":"Forum","description":"Discussions of trading strategies and algorithmic trading. MQL5.community  the largest forex forum","url":"https://www.mql5.com/en/forum","children":[]},{"@type":"SiteNavigationElement","position":2,"name":"Market","description":"MetaTrader Market - a Market of trading robots, indicators, trading books and magazines","url":"https://www.mql5.com/en/market","children":[]},{"@type":"SiteNavigationElement","position":3,"name":"Signals","description":"Social trading, copy trading and account monitoring with MetaTrader - Trading Signals on MQL5.com","url":"https://www.mql5.com/en/signals","children":[]},{"@type":"SiteNavigationElement","position":4,"name":"Freelance","description":"Order trading robots, technical indicators and algorithmic trading applications. Forex jobs. Freelance on MQL5.com. Hire MetaTrader experts and specialists","url":"https://www.mql5.com/en/job","children":[]},{"@type":"SiteNavigationElement","position":5,"name":"Quotes","description":"","url":"https://www.mql5.com/en/quotes/overview","children":[]},{"@type":"SiteNavigationElement","position":6,"name":"MetaTrader","description":"","url":"https://www.metatrader.com","children":[]},{"@type":"SiteNavigationElement","position":7,"name":"WebTerminal","description":"WebTerminal for the MetaTrader trading platform. Online forex trading.","url":"https://web.metatrader.app/terminal?mode=demo","children":[]},{"@type":"SiteNavigationElement","position":8,"name":"Calendar","description":"","url":"https://www.mql5.com/en/economic-calendar","children":[]},{"@type":"SiteNavigationElement","position":9,"name":"VPS","description":"","url":"https://www.mql5.com/en/vps","children":[]},{"@type":"SiteNavigationElement","position":10,"name":"Articles","description":"","url":"https://www.mql5.com/en/articles","children":[]},{"@type":"SiteNavigationElement","position":11,"name":"CodeBase","description":"Download trading robots, technical indicators and scripts with source code - MQL5 Code Base for MetaTrader 5","url":"https://www.mql5.com/en/code","children":[]},{"@type":"SiteNavigationElement","position":12,"name":"Algo Forge","description":"","url":"https://forge.mql5.io","children":[]},{"@type":"SiteNavigationElement","position":13,"name":"Documentation","description":"MetaQuotes Language 5 (MQL5) Reference - Documentation on MQL5.com","url":"https://www.mql5.com/en/docs","children":[]}]}    
+    ]
+  </script>
+</body>
+</html>
