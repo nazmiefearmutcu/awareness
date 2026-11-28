@@ -134,6 +134,10 @@ def test_series_constants_cover_required_releases() -> None:
         ("KXPAYROLLS", "Nonfarm Payrolls", True),
         ("KXU3", "Unemployment Rate", True),
         ("KXGDP", "GDP Growth Rate QoQ Adv", True),
+        ("KXGDP", "GDP Price Index", False),
+        ("KXGDP", "GDP Price Index QoQ Adv", False),
+        ("KXGDP", "Real GDP Deflator", False),
+        ("KXGDP", "Nominal GDP Growth", False),
         ("KXFED", "Federal Funds Rate", True),
         ("KXFED", "FOMC Minutes", False),
         ("KXFED", "FOMC Member Williams Speaks", False),
@@ -323,6 +327,26 @@ def test_attach_prefers_nearest_expectation_when_windows_overlap(tmp_path: Path)
     assert ev.title == "CPI m/m"
 
 
+def test_attach_gdp_growth_does_not_attach_to_gdp_price_index(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "s.sqlite")
+    close = datetime(2026, 12, 23, 13, 30, tzinfo=UTC)
+    store.upsert_econ_events(
+        [
+            _econ("growth", "GDP Growth Rate QoQ Adv", datetime(2026, 12, 23, 13, 30, tzinfo=UTC)),
+            _econ("price", "GDP Price Index", datetime(2026, 12, 23, 13, 30, tzinfo=UTC)),
+        ]
+    )
+    matched = attach_market_implied(store, [_expectation("KXGDP", "KXGDP-26Q4", close)])
+    assert matched == 1
+    got = {
+        e.id: e
+        for e in store.query_econ(datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 31, tzinfo=UTC))
+    }
+    assert got["growth"].market_implied is not None
+    assert got["growth"].market_implied["event_ticker"] == "KXGDP-26Q4"
+    assert got["price"].market_implied is None
+
+
 # ── collector ────────────────────────────────────────────────────────────
 
 
@@ -346,14 +370,19 @@ async def test_collector_stores_points_and_attaches(tmp_path: Path) -> None:
 
 
 async def test_collector_one_series_failing_is_note_not_error(tmp_path: Path) -> None:
-    responses = {
-        "KXCPI": _priced(_load("kxcpi_events")),
-        "KXPAYROLLS": FetchError("u", 500, "boom"),
-    }
+    # Keys carry the exact query fragment so "KXCPI" never matches KXCPIYOY / KXCPICOREYOY.
+    responses: dict[str, Any] = {f"series_ticker={spec.ticker}&": {"events": []} for spec in SERIES}
+    responses["series_ticker=KXCPI&"] = _priced(_load("kxcpi_events"))
+    responses["series_ticker=KXPAYROLLS&"] = FetchError("u", 500, "boom")
     ctx = _ctx(tmp_path, _FakeHttp(responses))
     result = await KalshiExpectationsCollector().run(ctx)
-    assert result.items >= 1
-    assert any("KXPAYROLLS" in n for n in result.notes)
+    assert result.items == 2
+    assert {p.indicator for p in ctx.store.latest_by_prefix("kalshi:")} == {
+        "kalshi:KXCPI-26NOV",
+        "kalshi:KXCPI-26DEC",
+    }
+    assert "KXPAYROLLS: fetch failed (500 u: boom)" in result.notes
+    assert f"1 of {len(SERIES)} series failed" in result.notes
 
 
 async def test_collector_all_series_failing_raises(tmp_path: Path) -> None:

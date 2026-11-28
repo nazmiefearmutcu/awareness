@@ -105,7 +105,13 @@ SERIES: list[SeriesSpec] = [
     ),
     SeriesSpec("KXPAYROLLS", "Nonfarm payrolls", r"non-?farm|\bnfp\b|payrolls", "K", "above_ladder", 0.001),
     SeriesSpec("KXU3", "Unemployment rate", r"unemployment rate", "%", "above_ladder"),
-    SeriesSpec("KXGDP", "Real GDP growth", r"\bgdp\b", "%", "above_ladder"),
+    SeriesSpec(
+        "KXGDP",
+        "Real GDP growth",
+        r"^(?!.*\b(price|deflator|nominal)\b)(?=.*\bgdp\b)",
+        "%",
+        "above_ladder",
+    ),
     SeriesSpec(
         "KXFED",
         "Fed funds target (upper bound)",
