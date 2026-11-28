@@ -654,7 +654,8 @@ class UsActualsCollector:
         if keyed:
             body["registrationkey"] = ctx.settings.bls_api_key
         try:
-            response = await ctx.http.post_json(url, json_body=body, profile="bot")
+            # max_retries=0: every real POST must be one counted unit of the BLS daily budget (keyless v1: 25/day)
+            response = await ctx.http.post_json(url, json_body=body, profile="bot", max_retries=0)
             parsed = parse_bls_response(response.json())
         except (FetchError, ValueError) as exc:
             notes.append(f"BLS unavailable: {exc}")

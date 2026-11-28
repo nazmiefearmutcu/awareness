@@ -282,6 +282,7 @@ class FakeFetcher:
         self.routes = routes
         self.gets = []
         self.posts = []
+        self.post_kwargs: list[dict] = []
 
     def _answer(self, url: str) -> FetchResult:
         for prefix, body in self.routes.items():
@@ -295,8 +296,9 @@ class FakeFetcher:
         self.gets.append(url)
         return self._answer(url)
 
-    async def post_json(self, url: str, *, json_body: dict, **_kw: object) -> FetchResult:
+    async def post_json(self, url: str, *, json_body: dict, **kw: object) -> FetchResult:
         self.posts.append((url, json_body))
+        self.post_kwargs.append(dict(kw))
         return self._answer(url)
 
 
@@ -419,6 +421,25 @@ def test_bls_daily_budget_is_respected(tmp_path: Path) -> None:
     assert body["startyear"] == "2025" and body["endyear"] == "2026"
     assert ctx2.store.kv_get("bls.requests:2026-11-27") == 1
     assert _stored(ctx2, "CPI (m/m)").actual == "0.4%"
+
+
+def test_bls_post_sends_no_retries_and_the_keyed_path_uses_v2(tmp_path: Path) -> None:
+    released = datetime(2026, 11, 26, 13, 30, tzinfo=UTC)
+    keyless = FakeFetcher(_fixture_routes())
+    ctx = _context(tmp_path / "keyless", keyless, datetime(2026, 11, 27, 12, 0, tzinfo=UTC))
+    ctx.store.upsert_econ_events([_us_event("CPI (m/m)", released)])
+    asyncio.run(us.UsActualsCollector().run(ctx))
+    assert keyless.post_kwargs and keyless.post_kwargs[0].get("max_retries") == 0  # one POST = one budget unit
+
+    routes = _fixture_routes()
+    v1_body = next(body for prefix, body in routes.items() if prefix.startswith(us.BLS_V1_URL))
+    routes[us.BLS_V2_URL] = v1_body
+    keyed = FakeFetcher(routes)
+    ctx2 = _context(tmp_path / "keyed", keyed, datetime(2026, 11, 27, 12, 0, tzinfo=UTC), bls_api_key="test-key")
+    ctx2.store.upsert_econ_events([_us_event("CPI (m/m)", released)])
+    asyncio.run(us.UsActualsCollector().run(ctx2))
+    url, body = keyed.posts[0]
+    assert url == us.BLS_V2_URL and body["registrationkey"] == "test-key"
 
 
 def test_collector_raises_when_every_official_source_fails(tmp_path: Path) -> None:
