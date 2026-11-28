@@ -596,6 +596,23 @@ def test_same_day_8k_and_amendment_keep_the_original_and_its_eps() -> None:
     assert kept.fields["fiscal_period"] == "2026Q1"
 
 
+def test_eps_stays_on_the_original_release_when_an_amendment_follows_on_a_later_day() -> None:
+    subs = _submissions(
+        [
+            _filing("8-K", "2026-10-21", "2026-10-21T20:05:00.000Z", "2.02", "0000000001-26-000030"),
+            _filing("8-K/A", "2026-10-25", "2026-10-25T20:05:00.000Z", "2.02", "0000000001-26-000031"),
+        ]
+    )
+    q3 = _quarter("2026-07-01", "2026-09-30", "2026-11-05", 1.85, 2026, "Q3", "a")
+    events = build_earnings_events(
+        "TEST", 1, subs, parse_eps_concept(_concept([q3])), fetched_at=NOW, since=date(2026, 1, 1)
+    )
+    release, amendment = events
+    assert release.date == date(2026, 10, 21) and release.fields["sec_accession"] == "0000000001-26-000030"
+    assert release.fields["eps_actual"] == 1.85 and release.fields["fiscal_period"] == "2026Q3"
+    assert amendment.date == date(2026, 10, 25) and "eps_actual" not in amendment.fields
+
+
 def test_eps_is_matched_to_the_latest_release_day_when_two_days_fit() -> None:
     subs = _submissions(
         [

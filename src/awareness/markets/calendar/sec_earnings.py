@@ -305,11 +305,15 @@ def build_earnings_events(
     kept: dict[date, _Filing] = {}
     for filing in filings:  # oldest acceptance first, so setdefault keeps the earliest
         kept.setdefault(filing.filed, filing)
-    # Latest release day first: a period's EPS row belongs to at most one release, the last one that can carry it.
-    # A preliminary 2.02 release weeks before the 10-Q must not also receive that quarter's EPS.
+    # A period's EPS row belongs to at most one release. An 8-K/A is an amendment of a release, not a second
+    # release, so a day that carries an original 8-K is tried before any amendment-only day: a later 8-K/A can
+    # never take the EPS of the original it amends. Among original releases the latest day is tried first, so a
+    # preliminary release that is superseded by a later one gives up the period to that later release.
+    originals = {f.filed for f in filings if f.form == "8-K"}
+    order = sorted(kept, key=lambda day: (day not in originals, -day.toordinal()))
     matches: dict[date, dict[str, Any] | None] = {}
     used: set[int] = set()
-    for filed in sorted(kept, reverse=True):
+    for filed in order:
         available = [(i, r) for i, r in enumerate(eps_rows) if i not in used]
         index = _match_eps(filed, available)
         if index is None:
