@@ -50,6 +50,8 @@ dependencies = [
 # FinBERT sentiment for awareness.markets (falls back to the finance lexicon without it).
 ml = ["transformers>=4.40", "torch>=2.2"]
 hf = ["datasets>=2.20", "huggingface-hub>=0.23"]
+# Build the frozen awareness-markets sidecar shipped inside the showme installer (packaging/).
+packaging = ["pyinstaller>=6.11"]
 postgres = ["asyncpg>=0.29", "psycopg[binary]>=3.2"]
 dev = [
   "pytest>=9.0.3",
