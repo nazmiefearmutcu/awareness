@@ -78,8 +78,10 @@ class DetailFetcher:
         self.page = page
         self.error = error
         self.gets: list[str] = []
+        self.post_profiles: list[str] = []
 
     async def post_json(self, url: str, *, json_body: Any, profile: str = "bot", headers: Any = None, **_: Any) -> FetchResult:
+        self.post_profiles.append(profile)
         return FetchResult(url=url, status=200, content=self.listing, headers={}, fetched_at=NOW)
 
     async def get(self, url: str, *, profile: str = "bot", headers: Any = None, **_: Any) -> FetchResult:
@@ -252,19 +254,68 @@ def test_failed_detail_keeps_the_filing_and_is_retried_only_after_the_retry_time
     assert len(later.gets) == 1
 
 
-def test_detail_page_without_corporate_action_fields_is_treated_as_a_failure(
-    markets_settings: MarketsSettings, store: MarketsStore
+def test_zero_cash_proposal_page_is_settled_and_read_only_once(
+    markets_settings: MarketsSettings, store: MarketsStore, dividend_proposal: str
 ) -> None:
-    http = DetailFetcher([_record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)], page="<html>layout changed</html>")
+    # the ALBTN proposal parses to a zero gross: a settled detail entry, not a failure, so never read again
+    http = DetailFetcher([_record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)], page=dividend_proposal)
     assert _run(markets_settings, store, http) == 1
     entry = store.kv_get(DETAIL_KEY.format(index=GOLDA_INDEX))
-    assert "failed" in entry
+    assert entry.get("kind") == "dividend" and "failed" not in entry
+    _run(markets_settings, store, http, now=NOW + DETAIL_RETRY * 10)
+    _run(markets_settings, store, http, now=NOW + DETAIL_RETRY * 40)
+    assert len(http.gets) == 1  # never read again, however long after
+    assert len(store.query_corp(date(2026, 11, 1), date(2026, 12, 31), types=["filing"])) == 1
+
+
+def test_page_with_no_corporate_action_fields_is_settled_as_no_action_and_read_only_once(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    http = DetailFetcher([_record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)], page="<html>nothing here</html>")
+    assert _run(markets_settings, store, http) == 1
+    entry = store.kv_get(DETAIL_KEY.format(index=GOLDA_INDEX))
+    assert entry.get("no_action") is True and "failed" not in entry
+    _run(markets_settings, store, http, now=NOW + DETAIL_RETRY * 40)
+    assert len(http.gets) == 1
+    assert len(store.query_corp(date(2026, 11, 1), date(2026, 12, 31), types=["filing"])) == 1
+
+
+def test_stale_failed_backlog_does_not_starve_a_new_disclosure(
+    markets_settings: MarketsSettings, store: MarketsStore, monkeypatch: pytest.MonkeyPatch, dividend_zero: str
+) -> None:
+    # two older disclosures failed earlier and are due for a retry; the per-run budget allows one read
+    monkeypatch.setattr("awareness.markets.calendar.kap.DETAIL_FETCH_LIMIT", 1)
+    for stale in (1000001, 1000002):
+        store.kv_set(DETAIL_KEY.format(index=stale), {"failed": "503", "retry_at": (NOW - timedelta(hours=1)).isoformat()})
+    listing = [_record(1000001, "OLDCO", DIVIDEND_SUBJECT), _record(1000002, "OLDC2", DIVIDEND_SUBJECT), _record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)]
+    http = DetailFetcher(listing, page=_paid(dividend_zero))
+    _run(markets_settings, store, http)
+    assert http.gets == [KAP_DISCLOSURE_URL.format(index=GOLDA_INDEX)]  # the new one was read first
+    assert store.kv_get(DETAIL_KEY.format(index=GOLDA_INDEX)).get("pay_date") == "2026-11-20"
+
+
+def test_detail_outage_is_reported_in_the_run_notes_and_the_filings_are_kept(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    store.kv_set(BACKFILL_MARKER, "2026-11-14")
+    failing = DetailFetcher([_record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)], error=FetchError(KAP_DISCLOSURE_URL, 503, "down"))
+    result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, failing)))
+    assert result.items == 1
+    assert any("detail pages" in note and "may be missing" in note for note in result.notes)
+
+
+def test_criteria_and_expected_posts_use_our_own_bot_profile_not_a_browser_identity(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    http = DetailFetcher([_record(1696840, "TUCLK", "Finansal Rapor")], page="<html></html>")
+    _run(markets_settings, store, http)
+    assert http.post_profiles == ["bot"]
 
 
 def test_corporate_action_step_failing_does_not_lose_the_filings(
     markets_settings: MarketsSettings, store: MarketsStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def boom(ctx: CollectorContext, filings: list[Any]) -> list[Any]:
+    async def boom(ctx: CollectorContext, filings: list[Any], **_: Any) -> list[Any]:
         raise RuntimeError("detail step broke")
 
     monkeypatch.setattr("awareness.markets.calendar.kap.corporate_action_events", boom)

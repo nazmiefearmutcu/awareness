@@ -12,6 +12,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
@@ -181,18 +182,28 @@ class KapDisclosuresCollector:
 
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         today = ctx.now().astimezone(ISTANBUL).date()
-        upserted = await self._fetch_window(ctx, today - timedelta(days=1), today)
+        upserted, total = await self._fetch_window(ctx, today - timedelta(days=1), today)
         notes: list[str] = []
         days = self._missing_days(ctx.store.kv_get(BACKFILL_MARKER), today)
         if days:
             failed = 0
             for day in days:
                 try:
-                    upserted += await self._fetch_window(ctx, day, day)
+                    count, report = await self._fetch_window(ctx, day, day)
                 except Exception as exc:  # one bad day must not lose the rest of the backfill
                     failed += 1
                     log.warning("corp.kap: backfill of %s failed: %s", day, exc)
+                    continue
+                upserted += count
+                total.add(report)
             notes.append(f"backfilled {len(days)} days ({failed} failed)")
+        if total.missing:
+            notes.append(
+                f"{total.missing} KAP disclosures could not get their detail pages; "
+                "dividend and split events for them may be missing"
+            )
+        if total.deferred:
+            notes.append(f"{total.deferred} KAP detail pages deferred to a later run")
         ctx.store.kv_set(BACKFILL_MARKER, today.isoformat())
         return CollectorResult(items=upserted, notes=notes)
 
@@ -217,16 +228,18 @@ class KapDisclosuresCollector:
         return [last - timedelta(days=i) for i in range((last - start).days + 1)]
 
     @staticmethod
-    async def _fetch_window(ctx: CollectorContext, start: date, end: date) -> int:
+    async def _fetch_window(ctx: CollectorContext, start: date, end: date) -> tuple[int, DetailReport]:
         result = await ctx.http.post_json(
-            KAP_CRITERIA_URL, json_body=criteria_body(start, end), profile="browser", headers=REQUEST_HEADERS
+            KAP_CRITERIA_URL, json_body=criteria_body(start, end), profile="bot", headers=REQUEST_HEADERS
         )
         events = parse_kap_disclosures(result.json(), fetched_at=result.fetched_at, url=KAP_CRITERIA_URL)
+        report = DetailReport()
         try:
-            events = events + await corporate_action_events(ctx, events)
+            events = events + await corporate_action_events(ctx, events, report=report)
         except Exception as exc:  # the filings themselves must still be stored
+            report.errors += 1
             log.warning("corp.kap: corporate actions from disclosure details failed: %s", exc)
-        return int(ctx.store.upsert_corp_events(events))
+        return int(ctx.store.upsert_corp_events(events)), report
 
 
 # ── expected financial reports ─────────────────────────────────────────────
@@ -352,7 +365,7 @@ class KapExpectedReportsCollector:
         result = await ctx.http.post_json(
             KAP_EXPECTED_URL,
             json_body=expected_body(today, today + timedelta(days=EXPECTED_HORIZON_DAYS)),
-            profile="browser",
+            profile="bot",
             headers=REQUEST_HEADERS,
         )
         events, unmatched = parse_kap_expected(
@@ -373,7 +386,7 @@ class KapExpectedReportsCollector:
 KAP_DETAIL_PROVIDER = "corp.kap_detail"
 DETAIL_KEY = "kap.detail:{index}"
 DETAIL_FETCH_LIMIT = 40  # detail pages read per run; the rest wait for a later run
-DETAIL_RETRY = timedelta(hours=6)  # a page that failed or had no usable fields is read again after this
+DETAIL_RETRY = timedelta(hours=6)  # a page whose read failed is tried again after this; a settled page is not
 _PUSH = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')
 _KV_ROW = re.compile(r'class="bold font14">([^<]{1,300})</div></td><td><div[^>]*>([^<]{0,300})</div>')
 _TAG = re.compile(r"<[^>]+>")
@@ -526,6 +539,28 @@ def parse_kap_detail(html: str, kind: str) -> dict[str, Any]:
     }
 
 
+@dataclass
+class DetailReport:
+    """What one batch of disclosures could not get from its detail pages, for the collector notes.
+
+    ``failed`` counts pages whose read failed (now, or still inside the retry window), ``errors`` counts
+    a whole corporate-action step that raised, and ``deferred`` counts pages left for a later run by the budget.
+    """
+
+    failed: int = 0
+    errors: int = 0
+    deferred: int = 0
+
+    @property
+    def missing(self) -> int:
+        return self.failed + self.errors
+
+    def add(self, other: DetailReport) -> None:
+        self.failed += other.failed
+        self.errors += other.errors
+        self.deferred += other.deferred
+
+
 def _has_fields(detail: Mapping[str, Any]) -> bool:
     if detail.get("kind") == "dividend":
         return detail.get("pay_date") is not None or detail.get("gross_per_share") is not None
@@ -533,7 +568,11 @@ def _has_fields(detail: Mapping[str, Any]) -> bool:
 
 
 async def _read_detail(ctx: CollectorContext, url: str, index: int, kind: str, now: datetime) -> dict[str, Any]:
-    """Fetch and parse one detail page, and cache the outcome. A failure is cached until its retry time."""
+    """Fetch and parse one detail page, and cache the outcome.
+
+    A read that fails is cached as ``failed`` until its retry time. A page that reads fine but has no
+    corporate-action fields (a proposal, a zero-cash notice) is settled as ``no_action``: it is never read again.
+    """
     try:
         result = await ctx.http.get(url, profile="bot", headers=REQUEST_HEADERS)
         detail = parse_kap_detail(page_html(result.text), kind)
@@ -544,17 +583,20 @@ async def _read_detail(ctx: CollectorContext, url: str, index: int, kind: str, n
         if _has_fields(detail):
             entry = {**detail, "read_at": now.isoformat()}
         else:
-            entry = {"failed": "no corporate-action fields on the page", "retry_at": (now + DETAIL_RETRY).isoformat()}
+            entry = {"no_action": True, "read_at": now.isoformat()}
     ctx.store.kv_set(DETAIL_KEY.format(index=index), entry)
     return entry
 
 
-async def corporate_action_events(ctx: CollectorContext, filings: list[CorpEvent]) -> list[CorpEvent]:
+async def corporate_action_events(
+    ctx: CollectorContext, filings: list[CorpEvent], *, report: DetailReport | None = None
+) -> list[CorpEvent]:
     """Dividend and bonus-issue events for this batch of disclosures, read from their detail pages.
 
-    One detail page per disclosure, read at most ``DETAIL_FETCH_LIMIT`` times a run. An event needs a
-    parsed date (a dividend's payment date, a bonus issue's start date); otherwise the filing alone is kept.
-    A zero cash dividend is not an event.
+    One detail page per disclosure, read at most ``DETAIL_FETCH_LIMIT`` times a run. Disclosures never
+    read come before failed pages that are due for a retry, so a backlog of failures cannot starve new
+    disclosures. An event needs a parsed date (a dividend's payment date, a bonus issue's start date);
+    otherwise the filing alone is kept. A zero cash dividend is not an event. Shortfalls go to ``report``.
     """
     by_index: dict[int, list[CorpEvent]] = {}
     for filing in filings:
@@ -562,24 +604,43 @@ async def corporate_action_events(ctx: CollectorContext, filings: list[CorpEvent
         if isinstance(index, int) and detail_kind(filing.fields.get("subject")) is not None:
             by_index.setdefault(index, []).append(filing)
     now = ctx.now()
+    stats = report if report is not None else DetailReport()
     out: list[CorpEvent] = []
-    reads = 0
+    # (priority, index, group, kind): disclosures never read (priority 0) come before retries of failed reads (1)
+    to_read: list[tuple[int, int, list[CorpEvent], str]] = []
     for index, group in by_index.items():
         kind = detail_kind(group[0].fields.get("subject"))
         if kind is None:
             continue
         entry = ctx.store.kv_get(DETAIL_KEY.format(index=index))
-        if entry is not None and entry.get("failed") and datetime.fromisoformat(entry["retry_at"]) > now:
+        if entry is None:
+            to_read.append((0, index, group, kind))
+        elif entry.get("failed"):
+            if datetime.fromisoformat(entry["retry_at"]) > now:
+                stats.failed += 1
+            else:
+                to_read.append((1, index, group, kind))
+        else:
+            out.extend(_group_events(group, entry, now))  # read before: settled, or a cached result
+    to_read.sort(key=lambda item: item[0])  # stable: filing order within each priority
+    reads = 0
+    for _priority, index, group, kind in to_read:
+        if reads >= DETAIL_FETCH_LIMIT:
+            stats.deferred += 1
             continue
-        if entry is None or entry.get("failed"):
-            if reads >= DETAIL_FETCH_LIMIT:
-                continue
-            reads += 1
-            entry = await _read_detail(ctx, str(group[0].fields.get("url")), index, kind, now)
+        reads += 1
+        entry = await _read_detail(ctx, str(group[0].fields.get("url")), index, kind, now)
         if entry.get("failed"):
+            stats.failed += 1
             continue
-        for filing in group:
-            out.extend(_actions_for(filing, entry, now))
+        out.extend(_group_events(group, entry, now))
+    return out
+
+
+def _group_events(group: list[CorpEvent], entry: Mapping[str, Any], now: datetime) -> list[CorpEvent]:
+    out: list[CorpEvent] = []
+    for filing in group:
+        out.extend(_actions_for(filing, entry, now))
     return out
 
 
