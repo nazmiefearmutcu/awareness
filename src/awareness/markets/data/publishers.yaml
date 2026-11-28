@@ -1,7 +1,9 @@
 # Curated publisher registry (allowlist) for awareness.markets.
 # Tier: 1 official + top wires · 2 major financial press · 3 quality general/regional/specialist
 #       4 aggregators, PR wires, opinion/contributor platforms · 5 community/social
-# Every feed URL below was fetched live on 2026-11-08 and returned >= 1 entry with link + title.
+# Feeds added or changed on 2026-11-29 were fetched live that day (bot UA; browser UA for `profile: browser`).
+# Older entries were fetched live on 2026-11-08 and returned >= 1 entry with link + title.
+# Publishers with `feeds: []` (reddit, nasdaq, ntv, us_treasury) stay allowlisted for Google News only.
 # `profile: browser` is used only where the bot user agent was refused.
 # Publishers with `feeds: []` are allowlisted origins for Google News only (no public RSS).
 publishers:
@@ -16,6 +18,8 @@ publishers:
     feeds:
       - {id: fed.press_all, url: "https://www.federalreserve.gov/feeds/press_all.xml", categories: [central_bank, rates], poll_seconds: 300}
       - {id: fed.speeches, url: "https://www.federalreserve.gov/feeds/speeches.xml", categories: [central_bank], poll_seconds: 600}
+      - {id: fed.monetary, url: "https://www.federalreserve.gov/feeds/press_monetary.xml", categories: [central_bank, rates], poll_seconds: 300}
+      - {id: fed.bcreg, url: "https://www.federalreserve.gov/feeds/press_bcreg.xml", categories: [regulation, banks], poll_seconds: 600}
   - id: ecb
     name: European Central Bank
     domain: ecb.europa.eu
@@ -95,8 +99,27 @@ publishers:
     kind: official
     region: US
     fetch_fulltext: false
+    # treasury.news disabled 2026-11-29: the browser-profile fetch worked, but its newest item was
+    # 2026-07-22 (129 days old), failing the >=3 items / newest <=7 days rule. Publisher kept for Google News.
+    feeds: []
+  - id: us_census
+    name: U.S. Census Bureau
+    domain: census.gov
+    tier: 1
+    kind: official
+    region: US
+    fetch_fulltext: false
     feeds:
-      - {id: treasury.news, url: "https://home.treasury.gov/rss.xml", categories: [economy, regulation], poll_seconds: 600}
+      - {id: census.indicators, url: "https://www.census.gov/economic-indicators/indicator.xml", categories: [economy], poll_seconds: 900}
+  - id: eia
+    name: U.S. Energy Information Administration
+    domain: eia.gov
+    tier: 1
+    kind: official
+    region: US
+    fetch_fulltext: false
+    feeds:
+      - {id: eia.today, url: "https://www.eia.gov/rss/todayinenergy.xml", categories: [energy, commodities], poll_seconds: 900}
   - id: bloomberg
     name: Bloomberg
     domain: bloomberg.com
@@ -109,6 +132,7 @@ publishers:
       - {id: bloomberg.markets, url: "https://feeds.bloomberg.com/markets/news.rss", categories: [markets], poll_seconds: 120}
       - {id: bloomberg.economics, url: "https://feeds.bloomberg.com/economics/news.rss", categories: [economy], poll_seconds: 300}
       - {id: bloomberg.technology, url: "https://feeds.bloomberg.com/technology/news.rss", categories: [business], poll_seconds: 300}
+      - {id: bloomberg.politics, url: "https://feeds.bloomberg.com/politics/news.rss", categories: [geopolitics], poll_seconds: 300}
   - id: reuters
     name: Reuters
     domain: reuters.com
@@ -136,10 +160,10 @@ publishers:
     paywalled: true
     aliases: [dj.com]
     feeds:
-      - {id: wsj.markets, url: "https://feeds.a.dj.com/rss/RSSMarketsMain.xml", categories: [markets], poll_seconds: 180}
-      - {id: wsj.world, url: "https://feeds.a.dj.com/rss/RSSWorldNews.xml", categories: [world, economy], poll_seconds: 300}
-      - {id: wsj.us_business, url: "https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml", categories: [business], poll_seconds: 300}
-      - {id: wsj.tech, url: "https://feeds.a.dj.com/rss/RSSWSJD.xml", categories: [technology], poll_seconds: 300}
+      - {id: wsj.markets, url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", categories: [markets], poll_seconds: 180}
+      - {id: wsj.world, url: "https://feeds.content.dowjones.io/public/rss/RSSWorldNews", categories: [world, economy], poll_seconds: 300}
+      - {id: wsj.us_business, url: "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness", categories: [business], poll_seconds: 300}
+      - {id: wsj.tech, url: "https://feeds.content.dowjones.io/public/rss/RSSWSJD", categories: [technology], poll_seconds: 300}
   - id: cnbc
     name: CNBC
     domain: cnbc.com
@@ -155,6 +179,7 @@ publishers:
       - {id: cnbc.technology, url: "https://www.cnbc.com/id/19854910/device/rss/rss.html", categories: [technology], poll_seconds: 240}
       - {id: cnbc.world, url: "https://www.cnbc.com/id/100727362/device/rss/rss.html", categories: [world], poll_seconds: 240}
       - {id: cnbc.investing, url: "https://www.cnbc.com/id/15839069/device/rss/rss.html", categories: [markets], poll_seconds: 240}
+      - {id: cnbc.markets_alt, url: "https://www.cnbc.com/id/10001147/device/rss/rss.html", categories: [markets], poll_seconds: 180}
   - id: marketwatch
     name: MarketWatch
     domain: marketwatch.com
@@ -164,8 +189,6 @@ publishers:
     aliases: [content.dowjones.io]
     feeds:
       - {id: marketwatch.top, url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", categories: [markets], poll_seconds: 180}
-      - {id: marketwatch.realtime, url: "https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines", categories: [markets], poll_seconds: 180}
-      - {id: marketwatch.marketpulse, url: "https://feeds.content.dowjones.io/public/rss/mw_marketpulse", categories: [markets, economy], poll_seconds: 240}
       - {id: marketwatch.bulletins, url: "https://feeds.content.dowjones.io/public/rss/mw_bulletins", categories: [markets], poll_seconds: 300}
   - id: ft
     name: Financial Times
@@ -178,6 +201,7 @@ publishers:
       - {id: ft.home, url: "https://www.ft.com/rss/home", categories: [markets, business], poll_seconds: 240}
       - {id: ft.markets, url: "https://www.ft.com/markets?format=rss", categories: [markets], poll_seconds: 240}
       - {id: ft.global_economy, url: "https://www.ft.com/global-economy?format=rss", categories: [economy], poll_seconds: 300}
+      - {id: ft.companies, url: "https://www.ft.com/companies?format=rss", categories: [business, markets], poll_seconds: 240}
   - id: economist
     name: The Economist
     domain: economist.com
@@ -507,8 +531,7 @@ publishers:
     region: TR
     languages: [tr]
     fetch_fulltext: true
-    feeds:
-      - {id: ntv.ekonomi, url: "https://www.ntv.com.tr/ekonomi.rss", categories: [economy], poll_seconds: 300, language: tr}
+    feeds: []
   - id: haberturk
     name: Habertürk
     domain: haberturk.com
@@ -549,6 +572,15 @@ publishers:
     fetch_fulltext: true
     feeds:
       - {id: sabah.ekonomi, url: "https://www.sabah.com.tr/rss/ekonomi.xml", categories: [economy], poll_seconds: 300, language: tr}
+  - id: foreks
+    name: Foreks
+    domain: foreks.com
+    tier: 3
+    kind: financial_press
+    region: TR
+    languages: [tr]
+    feeds:
+      - {id: foreks.news, url: "https://www.foreks.com/rss", categories: [markets, economy], poll_seconds: 300, language: tr}
 
   # ── tier 4: aggregators, PR wires, contributor and promo-prone platforms ─
   # Mining.com and OilPrice carry sponsored and promotional content: tier 4 by policy.
@@ -566,8 +598,7 @@ publishers:
     tier: 4
     kind: aggregator
     region: US
-    feeds:
-      - {id: nasdaq.markets, url: "https://www.nasdaq.com/feed/rssoutbound?category=Markets", categories: [markets], poll_seconds: 300, profile: browser}
+    feeds: []
   - id: investing_com
     name: Investing.com
     domain: investing.com
@@ -647,9 +678,4 @@ publishers:
     tier: 5
     kind: community
     region: GLOBAL
-    feeds:
-      - {id: reddit.stocks, url: "https://www.reddit.com/r/stocks/new/.rss", categories: [social, equities], poll_seconds: 900, kind: atom}
-      - {id: reddit.investing, url: "https://www.reddit.com/r/investing/new/.rss", categories: [social, equities], poll_seconds: 900, kind: atom}
-      - {id: reddit.wallstreetbets, url: "https://www.reddit.com/r/wallstreetbets/new/.rss", categories: [social, equities], poll_seconds: 900, kind: atom}
-      - {id: reddit.cryptocurrency, url: "https://www.reddit.com/r/CryptoCurrency/new/.rss", categories: [social, crypto], poll_seconds: 900, kind: atom}
-      - {id: reddit.borsa, url: "https://www.reddit.com/r/borsa/new/.rss", categories: [social, equities], poll_seconds: 900, kind: atom, language: tr}
+    feeds: []

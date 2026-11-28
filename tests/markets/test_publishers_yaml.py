@@ -91,6 +91,7 @@ def test_feed_kinds_and_categories_are_valid(registry: PublisherRegistry) -> Non
     allowed = {
         "markets", "equities", "economy", "business", "central_bank", "rates", "regulation",
         "crypto", "technology", "world", "commodities", "earnings", "social",
+        "banks", "energy", "geopolitics",
     }
     for _publisher, feed in registry.feeds():
         assert feed.kind in ("rss", "atom"), feed.id
