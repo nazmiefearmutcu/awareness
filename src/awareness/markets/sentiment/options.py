@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
-from awareness.markets.http import FetchError
+from awareness.markets.http import FetchError, HostCoolingDown
 from awareness.markets.models import IndicatorPoint, ProviderRef
 from awareness.markets.sentiment.indicators import (
     CBOE_CLOSE_TZ,
@@ -50,7 +50,8 @@ NONPUBLISHED_KEEP = 400
 FAILED_DAYS_KEY = "cboe.pc.failed_days"  # [day, attempts, kind] for days whose daily page keeps failing
 FAILED_KEEP = 400
 MAX_DAY_ATTEMPTS = 3  # failed requests for one day before it is given up (errors) or non-trading (no data)
-KIND_ERROR = "error"  # the request itself failed: HTTP error, timeout, cooldown
+KIND_ERROR = "error"  # the request for this day failed with an HTTP error status
+KIND_OUTAGE = "outage"  # host-wide failure (transport error, timeout, HostGuard cooldown): never counts for a day
 KIND_NODATA = "nodata"  # the page answered without usable put/call data
 
 # CBOE ratio name -> indicator id (the six groups the spec binds; other products are not stored).
@@ -259,6 +260,7 @@ class _RunState:
     notes: list[str] = field(default_factory=list)
     nonpublished_changed: bool = False
     failed_changed: bool = False
+    outage: bool = False  # a host-wide failure happened this run: the backfill walk stops
 
 
 def _load_failed(ctx: CollectorContext) -> dict[date, tuple[int, str]]:
@@ -316,6 +318,9 @@ async def _get_daily(
         res = await state.ctx.http.get(url, profile="bot")
     except FetchError as exc:
         state.notes.append(f"daily {day.isoformat()}: {exc}")
+        if isinstance(exc, HostCoolingDown) or exc.status is None:
+            state.outage = True  # an outage says nothing about this day: stop walking, retry next run
+            return None, KIND_OUTAGE
         return None, KIND_ERROR
     snapshot = parse_cboe_daily_page(res.text)
     if snapshot.page_date is None or not snapshot.ratios:
@@ -337,7 +342,8 @@ async def _fetch_day(state: _RunState, day: date) -> None:
     url = PAGE_URL_TEMPLATE.format(day=day.isoformat())
     first, kind = await _get_daily(state, day, url)
     if first is None:
-        _record_failure(state, day, kind or KIND_ERROR)
+        if kind != KIND_OUTAGE:
+            _record_failure(state, day, kind or KIND_ERROR)
         return
     snapshot, points = first
     state.items += state.ctx.store.upsert_indicator_points(points)
@@ -347,7 +353,8 @@ async def _fetch_day(state: _RunState, day: date) -> None:
         state.pages_requested += 1
         confirm, confirm_kind = await _get_daily(state, day, url)
         if confirm is None:
-            _record_failure(state, day, confirm_kind or KIND_ERROR)
+            if confirm_kind != KIND_OUTAGE:
+                _record_failure(state, day, confirm_kind or KIND_ERROR)
         else:
             confirmed, confirmed_points = confirm
             if confirmed.page_date != snapshot.page_date:
@@ -407,7 +414,7 @@ async def _backfill(state: _RunState) -> tuple[date, date | None]:
     blocked: date | None = None
     fetched = 0
     day = start - timedelta(days=1)
-    while fetched < BACKFILL_PER_RUN and day >= PAGE_MIN_DATE:
+    while fetched < BACKFILL_PER_RUN and day >= PAGE_MIN_DATE and not state.outage:
         if not _resolved(state, day) and day not in state.seen:
             await _fetch_day(state, day)
             fetched += 1

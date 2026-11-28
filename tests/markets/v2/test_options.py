@@ -428,3 +428,18 @@ async def test_repeated_request_errors_give_up_without_blacklisting(tmp_path: Pa
     http.calls.clear()
     await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
     assert TRADING_DAY not in http.daily_days()
+
+
+async def test_host_wide_outage_never_gives_up_a_day(tmp_path: Path) -> None:
+    """Transport errors / cooldowns say nothing about a day: no attempts are counted and the walk stops."""
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    http.scripted[TRADING_DAY] = [FetchError("x", None, "ConnectTimeout")] * (MAX_DAY_ATTEMPTS + 2)
+    for _ in range(MAX_DAY_ATTEMPTS + 1):
+        await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    failed = {str(row[0]) for row in (store.kv_get(FAILED_DAYS_KEY) or [])}
+    assert TRADING_DAY.isoformat() not in failed  # never counted, never given up
+    http.scripted.pop(TRADING_DAY, None)
+    http.calls.clear()
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY in http.daily_days()  # still requested once the outage is over
