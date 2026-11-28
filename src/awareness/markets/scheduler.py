@@ -159,11 +159,15 @@ class MarketsRunner:
         state.running = True
         state.last_started_at = self._now()
         self.health.attempt(name, collector.interval_s)
+        timeout = self._timeout_s(collector)
         try:
-            result = await asyncio.wait_for(collector.run(self.ctx), timeout=self._timeout_s(collector))
+            result = await asyncio.wait_for(collector.run(self.ctx), timeout=timeout)
         except Exception as exc:
             state.failures += 1
-            state.last_error = f"{type(exc).__name__}: {exc}"[:500]
+            if isinstance(exc, TimeoutError) and not str(exc):
+                state.last_error = f"TimeoutError: run exceeded the collector time limit of {int(timeout)} s"
+            else:
+                state.last_error = f"{type(exc).__name__}: {exc}"[:500]
             self.health.error(name, state.last_error, collector.interval_s)
             log.warning("collector %s failed: %s", name, state.last_error)
             raise

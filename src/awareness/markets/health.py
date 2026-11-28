@@ -46,6 +46,19 @@ class HealthTracker:
         health.status = health.derive_status(now)
         self.store.put_health(health)
 
+    def prune_unknown(self, *, feed_ids: set[str], gnews_symbols: set[str]) -> list[str]:
+        """Delete per-feed / per-query health rows that no longer correspond to a configured feed or a
+        watchlist symbol (legacy registry ids made /health report dozens of phantom "down" feeds)."""
+        stale: list[str] = []
+        for row in self.store.all_health():
+            if row.provider.startswith("feed.") and row.provider[len("feed."):] not in feed_ids:
+                stale.append(row.provider)
+            elif row.provider.startswith("gnews.") and row.provider[len("gnews."):].upper() not in gnews_symbols:
+                stale.append(row.provider)
+        if stale:
+            self.store.delete_health(stale)
+        return stale
+
     def snapshot(self, providers: list[str] | None = None) -> list[ProviderHealth]:
         now = self._now()
         rows = self.store.all_health()

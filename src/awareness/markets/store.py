@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from awareness.markets.models import (
     QUALITY_ORDER,
@@ -982,6 +982,52 @@ class MarketsStore:
         return current if current else self.set_watchlist(defaults)
 
     # ── stats ─────────────────────────────────────────────────────────────
+
+    # ── dataset freshness (v2 /status) ────────────────────────────────────
+
+    def latest_news_published(self, min_quality: str = "standard", *, not_after: datetime | None = None) -> datetime | None:
+        """Newest ``published_at`` among items at or above ``min_quality`` (future-dated rows ignored)."""
+        rank = QUALITY_ORDER.get(min_quality, 2)
+        cap = ts(not_after or datetime.now(UTC))
+        row = self._conn().execute(
+            "SELECT MAX(published_at) FROM news WHERE quality_rank >= ? AND published_at <= ?", (rank, cap)
+        ).fetchone()
+        return parse_ts(row[0]) if row and row[0] else None
+
+    def latest_updated(self, table: Literal["econ_events", "corp_events"]) -> datetime | None:
+        """Newest ``updated_at`` of a calendar table (when a collector last changed a row)."""
+        if table not in ("econ_events", "corp_events"):
+            raise ValueError(f"unsupported table {table!r}")
+        row = self._conn().execute(f"SELECT MAX(updated_at) FROM {table}").fetchone()
+        return parse_ts(row[0]) if row and row[0] else None
+
+    def latest_indicator_ts(self, prefix: str) -> datetime | None:
+        """Newest ``ts`` among indicators whose id starts with ``prefix``."""
+        escaped = prefix.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+        row = self._conn().execute(
+            "SELECT MAX(ts) FROM indicators WHERE indicator LIKE ? ESCAPE ?", (escaped + "%", "\\")
+        ).fetchone()
+        return parse_ts(row[0]) if row and row[0] else None
+
+    def delete_corp_events(self, ids: Iterable[str]) -> int:
+        id_list = list(dict.fromkeys(ids))
+        if not id_list:
+            return 0
+        with self._tx() as conn:
+            for start in range(0, len(id_list), 500):
+                chunk = id_list[start : start + 500]
+                conn.execute(f"DELETE FROM corp_events WHERE id IN ({','.join('?' * len(chunk))})", chunk)
+        return len(id_list)
+
+    def delete_health(self, providers: Iterable[str]) -> int:
+        names = list(dict.fromkeys(providers))
+        if not names:
+            return 0
+        with self._tx() as conn:
+            for start in range(0, len(names), 500):
+                chunk = names[start : start + 500]
+                conn.execute(f"DELETE FROM provider_health WHERE provider IN ({','.join('?' * len(chunk))})", chunk)
+        return len(names)
 
     def counts(self) -> dict[str, int]:
         conn = self._conn()

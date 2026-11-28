@@ -476,6 +476,7 @@ class FeedCollector:
         seen: set[str] = set()
         started = time.monotonic()
         budget = self.timeout_s * 0.6
+        handled: set[str] = set()
         try:
             for finished in asyncio.as_completed(tasks):
                 if time.monotonic() - started > budget:
@@ -487,10 +488,17 @@ class FeedCollector:
                     stored += await _ingest(ctx, pipeline, polled.raws, seen)
                 else:
                     failed += 1
+                handled.add(polled.feed.id)
                 _schedule_next(ctx, polled.feed, now, polled.failure_streak)
         finally:
             for task in tasks:
                 task.cancel()
+            if budget_hit:
+                # A feed fetched in this run but not ingested must be fetched in full next time: its
+                # conditional-GET validators were already stored, so a 304 would silently drop its items.
+                for _, _pub, feed in batch:
+                    if feed.id not in handled:
+                        ctx.store.kv_delete(f"http.validators:{feed.url}")
         if processed and failed == processed:
             raise RuntimeError("all feeds failed")
         notes = [f"feeds_due={len(batch)}", f"feeds_failed={failed}", f"feeds_deferred={deferred}"]

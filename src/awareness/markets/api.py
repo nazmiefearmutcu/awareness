@@ -26,8 +26,18 @@ from awareness.markets.store import MarketsStore, NewsQuery
 log = logging.getLogger(__name__)
 
 NEWS_PROVIDERS = ["news.feeds", "news.gnews"]
-ECON_PROVIDERS = ["econ.nasdaq", "econ.forexfactory", "econ.bea", "econ.central_banks"]
-CORP_PROVIDERS = ["corp.nasdaq", "corp.kap_expected"]
+ECON_PROVIDERS = [
+    "econ.mql5", "econ.forexfactory", "econ.us_actuals", "econ.census", "econ.bea", "econ.central_banks",
+    "econ.kalshi", "econ.reconcile", "econ.nasdaq",
+]
+CORP_PROVIDERS = [
+    "corp.zacks", "corp.yahoo", "corp.sec_earnings", "corp.sec_ipo", "corp.alphavantage", "corp.finnhub",
+    "corp.kap_expected", "corp.reconcile", "corp.nasdaq",
+]
+# Optional free-key providers (scheduled only when their key is set) → the settings attribute holding the key.
+OPTIONAL_KEY_PROVIDERS = {"corp.alphavantage": "alphavantage_api_key", "corp.finnhub": "finnhub_api_key"}
+# Providers paused by the refusal breaker (Nasdaq answers this client 403); shown as one note instead of "failing".
+PAUSED_WHEN_REFUSED = frozenset({"econ.nasdaq", "corp.nasdaq"})
 FILING_PROVIDERS = ["corp.sec_filings", "corp.sec_submissions"]
 HOLIDAY_PROVIDERS = ["holidays.public", "holidays.exchanges"]
 MARKET_SENT_PROVIDERS = ["sent.cnn_fng", "sent.crypto_fng", "sent.cboe_vix", "sent.apewisdom"]
@@ -98,6 +108,11 @@ class MarketsAPI:
         self.get_fetcher = get_fetcher or (lambda: None)
         self.now = now or (lambda: datetime.now(UTC))
 
+    def _active(self, names: Sequence[str]) -> list[str]:
+        """Drop optional-key providers that are not configured (they are never scheduled)."""
+        disabled = {name for name, setting in OPTIONAL_KEY_PROVIDERS.items() if not getattr(self.settings, setting, None)}
+        return [n for n in names if n not in disabled]
+
     def providers(self, names: Sequence[str]) -> list[dict[str, Any]]:
         tracker = HealthTracker(self.get_store(), now=self.now)
         rows = {h.provider: h for h in tracker.snapshot()}
@@ -126,8 +141,13 @@ class MarketsAPI:
         count: int | None = None,
         **extra: Any,
     ) -> dict[str, Any]:
-        provider_rows = self.providers(providers) if providers else []
+        provider_rows = self.providers(self._active(providers)) if providers else []
         all_notes = list(notes or [])
+        paused = [p for p in provider_rows if p["provider"] in PAUSED_WHEN_REFUSED and p["status"] in ("down", "degraded")]
+        if paused:
+            # A provider that refuses this client is paused, not worked around; its rows age out via reconciliation.
+            provider_rows = [p for p in provider_rows if p not in paused]
+            all_notes.append("paused (provider refuses this client): " + ", ".join(p["provider"] for p in paused))
         stale = [p["provider"] for p in provider_rows if p["status"] in ("down", "degraded")]
         if stale:
             all_notes.append("stale or failing providers: " + ", ".join(stale))
@@ -397,9 +417,19 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             categories=_csv(categories),
             statuses=_csv(status),
         )
+        wanted_categories = _csv(categories)
+        if "holiday" not in wanted_categories:
+            # observances carried by calendar feeds are holidays, not economic events (see /calendar/holidays)
+            events = [e for e in events if e.category != "holiday"]
         notes = [] if events else ["no economic events matched the filters"]
+        now = api.now()
+        rows = []
+        for e in events:
+            row = e.model_dump(mode="json")
+            row["is_past"] = e.scheduled_at <= now
+            rows.append(row)
         return api.envelope(
-            [e.model_dump(mode="json") for e in events],
+            rows,
             providers=ECON_PROVIDERS,
             filters={"from": start.isoformat(), "to": end.isoformat(), "countries": countries,
                      "min_importance": min_importance, "categories": categories, "status": status},

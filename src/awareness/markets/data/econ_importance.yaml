@@ -17,6 +17,12 @@ chair_names:
   - Karahan
 
 rules:
+  # v2: public holidays and observances carried by calendar feeds are not economic events. They get the
+  # category "holiday" (excluded from /calendar/economic by default; holidays live in /calendar/holidays).
+  - pattern: '\b(bank holiday|public holiday|holiday(?!\s+(sales|spending|retail|shopping|season))|observance|thanksgiving|christmas|boxing day|new year''s day|labou?r day|memorial day|independence day|national day|awareness day|veterans day|columbus day|juneteenth|good friday|easter monday|whit monday|ascension day|assumption day|all saints|constitution day|republic day|victory day|children''s day|emperor''s birthday|king''s birthday|queen''s birthday|golden week|lunar new year|chinese new year|mid-autumn|dragon boat|ramadan|eid al|diwali|carnival|liberation day|unity day|heritage day|reconciliation day|day of goodwill|freedom day)\b'
+    importance: 1
+    category: holiday
+
   # Speeches come before central-bank patterns so "FOMC Member X Speaks"
   # is classified as a speech, not as an FOMC decision.
   - pattern: 'speaks|speech|testimony'

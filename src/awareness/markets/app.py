@@ -77,7 +77,22 @@ class MarketsService:
         except Exception as exc:  # warm-up only
             log.warning("exchange calendar warm-up failed: %s", exc)
 
+    def prune_stale_health(self) -> None:
+        """Drop health rows of feeds / Google News queries that are no longer configured."""
+        try:
+            from awareness.markets.health import HealthTracker
+
+            removed = HealthTracker(self.store).prune_unknown(
+                feed_ids={feed.id for _pub, feed in self.registry.feeds()},
+                gnews_symbols={s.upper() for s in (self.store.get_watchlist() or self.settings.watchlist)},
+            )
+            if removed:
+                log.info("pruned %d stale health rows (e.g. %s)", len(removed), ", ".join(removed[:5]))
+        except Exception as exc:  # maintenance only
+            log.warning("health pruning failed: %s", exc)
+
     async def start_runner(self) -> None:
+        await asyncio.to_thread(self.prune_stale_health)
         self._warm_task = asyncio.create_task(self._warm_sessions())
         if self.pipeline is None and self.pipeline_error is None:
             await asyncio.to_thread(self.build_pipeline)  # FinBERT load must not block HTTP
