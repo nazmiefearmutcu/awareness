@@ -405,6 +405,78 @@ async def test_collector_all_symbols_missing_raises_fetch_error(tmp_path: Path) 
         await collector.run(_ctx(tmp_path, store))
 
 
+async def test_collector_200_with_null_result_on_every_symbol_is_fetch_error(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.set_watchlist(["AAPL", "MSFT"])
+    recorder = _Recorder()
+    body = {"quoteSummary": {"result": None, "error": {"code": "Not Found", "description": "No data"}}}
+
+    def handler(symbol: str, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=body, request=request)
+
+    collector = YahooCorporateCollector(client_factory=_client_factory(handler, recorder), sleep=_no_sleep)
+    with pytest.raises(FetchError):
+        await collector.run(_ctx(tmp_path, store))
+    assert recorder.quote_calls == ["AAPL", "MSFT"]
+    assert store.query_corp(date(2026, 1, 1), date(2028, 1, 1), types=["earnings", "dividend"]) == []
+
+
+async def test_collector_null_result_symbol_does_not_stop_run(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.set_watchlist(["ZZZZ", "AAPL"])
+    recorder = _Recorder()
+    body = {"quoteSummary": {"result": None, "error": {"code": "Not Found"}}}
+
+    def handler(symbol: str, request: httpx.Request) -> httpx.Response:
+        if symbol == "ZZZZ":
+            return httpx.Response(200, json=body, request=request)
+        return _fixture_response(symbol, request)
+
+    collector = YahooCorporateCollector(client_factory=_client_factory(handler, recorder), sleep=_no_sleep)
+    result = await collector.run(_ctx(tmp_path, store))
+    assert recorder.quote_calls == ["AAPL", "ZZZZ"]  # the store returns the watchlist sorted
+    assert result.items >= 1
+    assert any("without a quoteSummary result" in note for note in result.notes)
+
+
+async def test_kv_cursor_advances_and_wraps_across_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "SYMBOL_CAP", 3)  # one watchlist symbol leaves room for two extras per run
+    store = _store(tmp_path)
+    store.set_watchlist(["AAPL"])
+    soon = NOW.date() + timedelta(days=3)
+    large = [
+        CorpEvent(
+            id=corp_event_id("earnings", symbol, soon),
+            type="earnings",
+            symbol=symbol,
+            company=symbol,
+            date=soon,
+            fields={"market_cap": 2.0e11},
+            sources=[ProviderRef(provider="nasdaq", fetched_at=NOW)],
+        )
+        for symbol in ["NFLX", "AMZN", "META", "GOOG", "BABA"]
+    ]
+    store.upsert_corp_events(large)
+    recorder = _Recorder()
+    collector = YahooCorporateCollector(
+        client_factory=_client_factory(_fixture_response, recorder), sleep=_no_sleep
+    )
+
+    windows: list[list[str]] = []
+    cursors: list[Any] = []
+    for _ in range(3):
+        before = len(recorder.quote_calls)
+        await collector.run(_ctx(tmp_path, store))
+        windows.append(recorder.quote_calls[before:])
+        cursors.append(store.kv_get(module.CURSOR_KEY))
+
+    # Extras sorted: AMZN, BABA, GOOG, META, NFLX. Run 3 wraps from index 4 back to index 0.
+    assert windows == [["AAPL", "AMZN", "BABA"], ["AAPL", "GOOG", "META"], ["AAPL", "NFLX", "AMZN"]]
+    assert cursors == [2, 4, 1]
+
+
 async def test_collector_reuses_cached_crumb_within_ttl(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.set_watchlist(["AAPL"])

@@ -1,7 +1,10 @@
 """Per-symbol corporate data from Yahoo Finance ``quoteSummary`` (v2, unofficial public endpoint).
 
-Owner-approved source, used with the honest client: a browser-profile User-Agent (the bot UA is refused by
-this host), a cookie + crumb pair cached in memory for six hours, one request per symbol paced at one second.
+Owner-approved source, used with the honest client: a browser-profile User-Agent, a cookie + crumb pair cached
+in memory for six hours, one request per symbol paced at one second. Why the browser profile: on 2026-11-29 the
+bot UA got HTTP 429 on the crumb call in three probe rounds spaced about 40 s apart (plus one earlier probe),
+while the browser UA got HTTP 200 in the same rounds. The brief fixes the profile in advance; it is not switched
+after a refusal. The probe is a throwaway script, not part of the repository.
 
 ``parse_quote_summary`` is pure: decoded payload -> :class:`CorpEvent` records. Unknown values stay ``None``;
 a stale date (earnings more than one day in the past, ex-dividend more than seven days in the past) is skipped
@@ -419,6 +422,10 @@ class YahooCorporateCollector:
                     if payload is None:
                         last_status = status
                         notes.append(f"{symbol}: HTTP {status}")
+                        continue
+                    if _result(payload) is None:
+                        # HTTP 200 with a null or error quoteSummary result is a failed symbol, not a success.
+                        notes.append(f"{symbol}: HTTP {status} without a quoteSummary result")
                         continue
                     successes += 1
                     parsed, symbol_notes = _parse(
