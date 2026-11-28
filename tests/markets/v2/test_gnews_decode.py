@@ -249,13 +249,22 @@ def test_cache_hit_makes_no_requests() -> None:
     assert calls == []
 
 
-def test_permanent_failure_is_cached_as_empty_and_not_refetched() -> None:
+NO_LINK_BATCH = ')]}\'\n\n[["wrb.fr","Fbv4je","[\\"something_else\\",\\"https://a.example/x\\",1]"]]'
+CONSENT_PAGE = (
+    "<html><head><title>Before you continue to Google</title></head>"
+    "<body><form action='https://consent.google.com/save'>We use cookies. Accept all</form></body></html>"
+)
+
+
+def test_verifiable_no_link_answer_is_cached_as_empty_and_not_refetched() -> None:
     calls: list[httpx.Request] = []
     kv = FakeKV()
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        return httpx.Response(200, text="<html>no c-wiz here</html>")
+        if request.method == "GET":
+            return httpx.Response(200, text=_read("article_0_cwiz.html"))
+        return httpx.Response(200, text=NO_LINK_BATCH)
 
     async def run() -> tuple[str | None, str | None]:
         dec = _decoder(handler, kv)
@@ -268,7 +277,55 @@ def test_permanent_failure_is_cached_as_empty_and_not_refetched() -> None:
 
     assert asyncio.run(run()) == (None, None)
     assert kv.data[f"{KV_DECODED_PREFIX}{AID_0}"] == ""
-    assert len(calls) == 1  # second call came from the cached failure
+    assert len(calls) == 2  # GET + POST once; the second decode came from the cached no-link answer
+
+
+@pytest.mark.parametrize("via_consent_redirect", [False, True])
+def test_consent_page_is_not_cached_and_next_decode_retries(via_consent_redirect: bool) -> None:
+    kv = FakeKV()
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if via_consent_redirect and request.url.host == "news.google.com":
+            return httpx.Response(302, headers={"location": "https://consent.google.com/ml?continue=x"})
+        return httpx.Response(200, text=CONSENT_PAGE, headers={"content-type": "text/html; charset=utf-8"})
+
+    async def run() -> tuple[str | None, str | None]:
+        dec = _decoder(handler, kv)
+        try:
+            first = await dec.decode(_url(AID_0))
+            second = await dec.decode(_url(AID_0))
+            return first, second
+        finally:
+            await dec.aclose()
+
+    assert asyncio.run(run()) == (None, None)
+    assert f"{KV_DECODED_PREFIX}{AID_0}" not in kv.data  # nothing cached, so the id is not stuck
+    assert KV_PAUSED_UNTIL not in kv.data
+    assert len(calls) == (4 if via_consent_redirect else 2)  # both decodes hit the network again
+
+
+def test_consent_pages_in_one_batch_do_not_pause_the_decoder() -> None:
+    kv = FakeKV()
+    calls: list[httpx.Request] = []
+    aids = [AID_0, AID_1, "CBMiAAA1", "CBMiBBB2"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, text=CONSENT_PAGE)
+
+    async def run() -> dict[str, str]:
+        dec = _decoder(handler, kv)
+        try:
+            return await dec.decode_many([_url(a) for a in aids])
+        finally:
+            await dec.aclose()
+
+    assert asyncio.run(run()) == {}
+    assert len(calls) == len(aids)  # every id was tried; none counted as a failure streak
+    assert KV_PAUSED_UNTIL not in kv.data
+    assert not any(k.startswith(KV_DECODED_PREFIX) for k in kv.data)
 
 
 def test_transient_500_is_not_cached() -> None:

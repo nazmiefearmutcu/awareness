@@ -54,12 +54,23 @@ _TS_RE = re.compile(r'\bdata-n-a-ts="([0-9]+)"')
 OUTCOME_OK = "ok"
 OUTCOME_CACHED_OK = "cached_ok"
 OUTCOME_CACHED_FAIL = "cached_fail"
-OUTCOME_FAILED = "failed"  # transient: transport error, 5xx, unexpected status
-OUTCOME_NO_URL = "no_url"  # provider answered but gave no usable publisher URL (cached as permanent)
+OUTCOME_FAILED = "failed"  # transient: transport error, 5xx, unexpected status (counts toward the pause)
+OUTCOME_NO_URL = "no_url"  # provider gave a verifiable no-link answer (cached as permanent)
+OUTCOME_UNRECOGNISED = (
+    "unrecognised"  # 200 page or batch body we cannot classify (not cached, not a failure streak)
+)
 OUTCOME_REFUSED = "refused"  # 403/429: decoder paused
 OUTCOME_PAUSED = "paused"  # decoder paused, no request sent
 OUTCOME_NOT_GNEWS = "not_gnews"
-_NETWORK_OUTCOMES = frozenset({OUTCOME_OK, OUTCOME_FAILED, OUTCOME_NO_URL, OUTCOME_REFUSED})
+_NETWORK_OUTCOMES = frozenset(
+    {OUTCOME_OK, OUTCOME_FAILED, OUTCOME_NO_URL, OUTCOME_UNRECOGNISED, OUTCOME_REFUSED}
+)
+
+# Verdicts from classifying a batchexecute body.
+_VERDICT_URL = "url"
+_VERDICT_NO_LINK = "no_link"
+_VERDICT_UNRECOGNISED = "unrecognised"
+_PROVIDER_HOST = "news.google.com"
 
 
 def article_id(url: str) -> str | None:
@@ -136,6 +147,12 @@ def _valid_publisher_url(candidate: Any) -> str | None:
 
 def parse_batchexecute_response(text: str) -> str | None:
     """Publisher URL from a batchexecute body (``)]}'`` prefix line, blank line, JSON), or ``None``."""
+    verdict, publisher = batch_verdict(text)
+    return publisher if verdict == _VERDICT_URL else None
+
+
+def _batch_result(text: str) -> list[Any] | None:
+    """The decoded ``Fbv4je`` result list of a batchexecute body, or ``None`` when the body is malformed."""
     if not isinstance(text, str) or not text.strip():
         return None
     head, sep, rest = text.partition("\n\n")
@@ -147,11 +164,30 @@ def parse_batchexecute_response(text: str) -> str | None:
         if len(arr[0]) < 3 or arr[0][1] != BATCH_RPC_ID or not isinstance(arr[0][2], str):
             return None
         inner = json.loads(arr[0][2])
-        if not isinstance(inner, list) or len(inner) < 2 or inner[0] != RESULT_MARKER:
-            return None
-        return _valid_publisher_url(inner[1])
     except (ValueError, TypeError, IndexError, KeyError):
         return None
+    if not isinstance(inner, list) or not inner or not isinstance(inner[0], str):
+        return None
+    return inner
+
+
+def batch_verdict(text: str) -> tuple[str, str | None]:
+    """Classify a batchexecute body.
+
+    ``("url", publisher)`` for a usable publisher URL. ``("no_link", None)`` only when the body is a well-formed
+    ``Fbv4je`` answer whose result is not the ``garturlres`` shape, i.e. the provider verifiably answered with no
+    link (cacheable as permanent). ``("unrecognised", None)`` for everything else, including errors, which are
+    never cached.
+    """
+    inner = _batch_result(text)
+    if inner is None:
+        return _VERDICT_UNRECOGNISED, None
+    if inner[0] != RESULT_MARKER:
+        return _VERDICT_NO_LINK, None
+    publisher = _valid_publisher_url(inner[1]) if len(inner) >= 2 else None
+    if publisher is None:
+        return _VERDICT_UNRECOGNISED, None
+    return _VERDICT_URL, publisher
 
 
 class _Refused(Exception):
@@ -233,6 +269,16 @@ class GoogleNewsDecoder:
         self._memory_pause_until = until
         self._kv_set(KV_PAUSED_UNTIL, until.isoformat())
 
+    def _is_paused(self) -> bool:
+        try:
+            return self._paused_until() is not None
+        except Exception:
+            return True
+
+    def _pause_after_failures(self, failures: int) -> None:
+        self._pause(PAUSE_AFTER_FAILURES_S)
+        log.warning("gnews decoder paused for 30m after %d consecutive failures", failures)
+
     # ----- network path -----
 
     async def _pace(self) -> None:
@@ -242,20 +288,22 @@ class GoogleNewsDecoder:
                 await asyncio.sleep(wait)
         self._last_request_at = time.monotonic()
 
-    async def _fetch_publisher(self, aid: str) -> str | None:
+    async def _fetch_publisher(self, aid: str) -> tuple[str, str | None]:
         headers = {"User-Agent": self._user_agent}
         page = await self._client.get(f"{GNEWS_PREFIX}{aid}", headers=headers)
         _check_status(page)
+        if page.url.host != _PROVIDER_HOST:  # e.g. a consent interstitial the redirect chain landed on
+            return _VERDICT_UNRECOGNISED, None
         parsed = parse_signature(page.text)
-        if parsed is None:
-            return None
+        if parsed is None:  # 200 without the article signature: not verifiably the article page
+            return _VERDICT_UNRECOGNISED, None
         sig, ts = parsed
         form = build_batchexecute_form(aid, sig, ts)
         response = await self._client.post(
             BATCH_URL, data=form, headers={**headers, "Content-Type": BATCH_CONTENT_TYPE}
         )
         _check_status(response)
-        return parse_batchexecute_response(response.text)
+        return batch_verdict(response.text)
 
     async def _decode(self, url: str) -> tuple[str | None, str]:
         aid = article_id(url)
@@ -273,7 +321,7 @@ class GoogleNewsDecoder:
 
     async def _fetch_and_store(self, aid: str, key: str) -> tuple[str | None, str]:
         try:
-            publisher = await self._fetch_publisher(aid)
+            verdict, publisher = await self._fetch_publisher(aid)
         except _Refused as exc:
             self._pause(PAUSE_AFTER_REFUSAL_S)
             log.warning("gnews decoder paused for 6h: %s", exc)
@@ -281,11 +329,15 @@ class GoogleNewsDecoder:
         except (_Transient, httpx.HTTPError) as exc:
             log.info("gnews decode transient failure for %s: %s", aid, exc)
             return None, OUTCOME_FAILED
-        if publisher is None:
-            self._kv_set(key, "")  # permanent: the page or the provider has no link for this id
+        if verdict == _VERDICT_URL and publisher is not None:
+            self._kv_set(key, publisher)
+            return publisher, OUTCOME_OK
+        if verdict == _VERDICT_NO_LINK:
+            self._kv_set(key, "")  # permanent: the provider verifiably answered with no link for this id
             return None, OUTCOME_NO_URL
-        self._kv_set(key, publisher)
-        return publisher, OUTCOME_OK
+        # Unrecognised page or body: never cached, retried on the next decode.
+        log.info("gnews decode unrecognised response for %s", aid)
+        return None, OUTCOME_UNRECOGNISED
 
     # ----- public API -----
 
@@ -305,10 +357,7 @@ class GoogleNewsDecoder:
         (and pauses the decoder for 30 minutes), or when the decoder is paused (returns what it has so far).
         """
         result: dict[str, str] = {}
-        try:
-            if self._paused_until() is not None:
-                return result
-        except Exception:
+        if self._is_paused():
             return result
         seen: set[str] = set()
         attempts = 0
@@ -326,20 +375,19 @@ class GoogleNewsDecoder:
                 publisher, outcome = None, OUTCOME_FAILED
             if publisher is not None:
                 result[raw] = publisher
-                if outcome == OUTCOME_OK:
-                    attempts += 1
-                    consecutive_failures = 0
-                continue
             if outcome in (OUTCOME_PAUSED, OUTCOME_REFUSED):
                 break
             if outcome in _NETWORK_OUTCOMES:
                 attempts += 1
+            if outcome in (
+                OUTCOME_OK,
+                OUTCOME_NO_URL,
+            ):  # verifiable provider answers: the transport is healthy
+                consecutive_failures = 0
+            elif outcome == OUTCOME_FAILED:  # only transport errors and 5xx count toward the pause
                 consecutive_failures += 1
                 if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
-                    self._pause(PAUSE_AFTER_FAILURES_S)
-                    log.warning(
-                        "gnews decoder paused for 30m after %d consecutive failures", consecutive_failures
-                    )
+                    self._pause_after_failures(consecutive_failures)
                     break
         return result
 
