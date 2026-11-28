@@ -175,7 +175,7 @@ def _ctx(settings: MarketsSettings, store: MarketsStore, http: Any, now: datetim
 def test_collector_asks_for_yesterday_to_today_in_istanbul_and_stores_events(
     markets_settings: MarketsSettings, store: MarketsStore, kap_payload: bytes
 ) -> None:
-    store.kv_set(BACKFILL_MARKER, "2026-11-01")  # backfill already done: one request per run
+    store.kv_set(BACKFILL_MARKER, "2026-11-14")  # a run earlier today: nothing to backfill
     fake = FakeFetcher(kap_payload)
     result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
     assert result.items == 4  # MERKO, EKGYO + ISGYO, THYAO (fund and bad-time records skipped)
@@ -219,7 +219,7 @@ def test_real_fetcher_sends_a_json_post_with_turkish_language_and_no_email(
         seen.append(request)
         return httpx.Response(200, content=kap_payload, headers={"content-type": "application/json; charset=utf-8"})
 
-    store.kv_set(BACKFILL_MARKER, "2026-11-01")  # backfill already done: one request
+    store.kv_set(BACKFILL_MARKER, "2026-11-14")  # a run earlier today: one request
 
     async def run() -> None:
         http = Fetcher(
@@ -308,7 +308,7 @@ def test_first_run_backfills_one_day_per_request_then_never_again(
     assert all(b["fromDate"] == b["toDate"] for b in backfill)
     assert backfill[0]["fromDate"] == "2026-11-12" and backfill[-1]["fromDate"] == "2026-10-15"
     assert store.kv_get(BACKFILL_MARKER) == "2026-11-14"
-    assert result.notes == [f"backfilled {BACKFILL_DAYS} days (0 failed)"]
+    assert result.notes == [f"backfilled {BACKFILL_DAYS - 1} days (0 failed)"]
     fake.calls.clear()
     asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
     assert len(fake.calls) == 1
@@ -327,7 +327,7 @@ class FlakyFetcher(FakeFetcher):
 def test_a_failed_backfill_day_is_skipped_and_reported(markets_settings: MarketsSettings, store: MarketsStore) -> None:
     fake = FlakyFetcher()
     result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
-    assert result.notes == [f"backfilled {BACKFILL_DAYS} days (1 failed)"]
+    assert result.notes == [f"backfilled {BACKFILL_DAYS - 1} days (1 failed)"]
     assert store.kv_get(BACKFILL_MARKER) == "2026-11-14"
 
 
@@ -384,3 +384,23 @@ def test_expected_collector_posts_a_60_day_window_and_stores_events(
     assert result.notes == ["2 expected reports had no known stock code"]
     stored = store.query_corp(date(2026, 11, 1), date(2026, 12, 31), types=["earnings"], symbols=["AKTIF.IS"])
     assert [e.status for e in stored] == ["estimated"]
+
+
+def test_a_service_outage_is_caught_up_from_the_last_run_day(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    store.kv_set(BACKFILL_MARKER, "2026-11-01")  # last run 13 days ago: the service was down since
+    fake = FakeFetcher()
+    result = asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    backfill = [c["json_body"]["fromDate"] for c in fake.calls[1:]]
+    assert backfill[0] == "2026-11-12" and backfill[-1] == "2026-11-01"  # the partial last-run day is refetched
+    assert len(backfill) == 12
+    assert result.notes == ["backfilled 12 days (0 failed)"]
+    assert store.kv_get(BACKFILL_MARKER) == "2026-11-14"
+
+
+def test_a_marker_older_than_the_window_is_capped_at_the_backfill_window(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    store.kv_set(BACKFILL_MARKER, "2026-01-01")
+    fake = FakeFetcher()
+    asyncio.run(KapDisclosuresCollector().run(_ctx(markets_settings, store, fake, NOW)))
+    assert len(fake.calls) == BACKFILL_DAYS  # window + 29 days, never months of requests

@@ -181,18 +181,38 @@ class KapDisclosuresCollector:
         today = ctx.now().astimezone(ISTANBUL).date()
         upserted = await self._fetch_window(ctx, today - timedelta(days=1), today)
         notes: list[str] = []
-        if not ctx.store.kv_get(BACKFILL_MARKER):
+        days = self._missing_days(ctx.store.kv_get(BACKFILL_MARKER), today)
+        if days:
             failed = 0
-            for back in range(2, BACKFILL_DAYS + 1):
-                day = today - timedelta(days=back)
+            for day in days:
                 try:
                     upserted += await self._fetch_window(ctx, day, day)
                 except Exception as exc:  # one bad day must not lose the rest of the backfill
                     failed += 1
                     log.warning("corp.kap: backfill of %s failed: %s", day, exc)
-            ctx.store.kv_set(BACKFILL_MARKER, today.isoformat())
-            notes.append(f"backfilled {BACKFILL_DAYS} days ({failed} failed)")
+            notes.append(f"backfilled {len(days)} days ({failed} failed)")
+        ctx.store.kv_set(BACKFILL_MARKER, today.isoformat())
         return CollectorResult(items=upserted, notes=notes)
+
+    @staticmethod
+    def _missing_days(marker: object, today: date) -> list[date]:
+        """Days older than yesterday that no run has covered, newest first, at most ``BACKFILL_DAYS`` back.
+
+        The marker is the Istanbul day of the last run, which fetched that day only up to the run time,
+        so it is refetched. No marker (first run) means the whole backfill window. A service that was
+        down for two weeks therefore catches up on those two weeks instead of leaving a hole.
+        """
+        oldest = today - timedelta(days=BACKFILL_DAYS)
+        start = oldest
+        if marker:
+            try:
+                start = max(oldest, date.fromisoformat(str(marker)))
+            except ValueError:
+                start = oldest
+        last = today - timedelta(days=2)
+        if start > last:
+            return []
+        return [last - timedelta(days=i) for i in range((last - start).days + 1)]
 
     @staticmethod
     async def _fetch_window(ctx: CollectorContext, start: date, end: date) -> int:
