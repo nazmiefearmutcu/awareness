@@ -33,6 +33,8 @@ from awareness.markets.sentiment.insider import (
     parse_form4,
     parse_submission_rows,
     raw_document_name,
+    row_key,
+    scope_plan,
     scope_symbols,
     select_pending,
 )
@@ -234,15 +236,71 @@ def test_price_missing_on_a_buy_keeps_value_unknown_not_zero() -> None:
     assert point.value == 10.0
 
 
-def test_merge_point_adds_disjoint_filings_for_the_same_day() -> None:
+def test_merge_point_adds_distinct_filings_for_the_same_day() -> None:
     first = aggregate_points("BRK-B", [_purchase()])[0]
-    later = aggregate_points("BRK-B", [replace(_purchase(), accession="0000000001-26-000009")])[0]
+    other_trade = replace(
+        _purchase(),
+        accession="0000000001-26-000009",
+        rows=(OpenRow(date(2026, 11, 12), "P", 100.0, 600.0),),
+    )
+    later = aggregate_points("BRK-B", [other_trade])[0]
     merged = merge_point(first, later)
-    assert merged.value == 842.0
-    assert merged.meta["buy_count"] == 4
+    assert merged.value == 521.0
+    assert merged.meta["buy_count"] == 3
     assert merged.meta["filings"] == [BRK_PURCHASE, "0000000001-26-000009"]
     assert merged.source == first.source
     assert merge_point(None, later) is later
+
+
+# ── restatements: a 4/A that repeats an original's rows ────────────────────
+
+
+def test_amendment_repeating_the_original_rows_adds_nothing() -> None:
+    original = _purchase()
+    amendment = replace(original, accession="0001193125-26-999002")
+    (point,) = aggregate_points("BRK-B", [original, amendment])
+    assert point.value == 421.0
+    assert point.meta["buy_count"] == 2
+    assert point.meta["buy_value_usd"] == pytest.approx(54 * 593.75 + 367 * 594.40)
+    assert point.meta["filings"] == [BRK_PURCHASE]
+
+
+def test_amendment_adds_only_its_new_rows() -> None:
+    original = _purchase()
+    new_row = OpenRow(date(2026, 11, 13), "P", 10.0, 600.0)
+    amendment = replace(
+        original,
+        accession="0001193125-26-999002",
+        rows=(*original.rows, new_row),
+    )
+    points = aggregate_points("BRK-B", [original, amendment])
+    by_day = {p.ts.date(): p for p in points}
+    assert by_day[date(2026, 11, 12)].value == 421.0
+    assert by_day[date(2026, 11, 13)].value == 10.0
+    assert by_day[date(2026, 11, 13)].meta["filings"] == ["0001193125-26-999002"]
+
+
+def test_rows_already_stored_are_not_counted_again() -> None:
+    original = _purchase()
+    stored = aggregate_points("BRK-B", [original])[0]
+    known = {row_key: BRK_PURCHASE for row_key in (entry["key"] for entry in stored.meta["tx_keys"])}
+    amendment = replace(original, accession="0001193125-26-999002")
+    assert aggregate_points("BRK-B", [amendment], known=known) == []
+
+
+def test_repeated_identical_rows_inside_one_filing_both_count() -> None:
+    day = date(2026, 11, 12)
+    twice = replace(_purchase(), rows=(OpenRow(day, "P", 50.0, 10.0), OpenRow(day, "P", 50.0, 10.0)))
+    (point,) = aggregate_points("XYZ", [twice])
+    assert point.meta["buy_count"] == 2
+    assert point.value == 100.0
+
+
+def test_row_key_identifies_the_same_transaction_across_filings_of_the_same_owners() -> None:
+    row = OpenRow(date(2026, 11, 12), "P", 54.0, 593.75)
+    assert row_key(_purchase(), row) == row_key(replace(_purchase(), accession="0001193125-26-999002"), row)
+    other_owner = replace(_purchase(), owners=(Owner(name="Someone Else", role=None),))
+    assert row_key(_purchase(), row) != row_key(other_owner, row)
 
 
 # ── summary ────────────────────────────────────────────────────────────────
@@ -358,8 +416,14 @@ def test_scope_is_watchlist_equities_plus_large_caps_with_earnings_nearby() -> N
         earnings=[_earnings("BIGCO", 25e9), _earnings("SMALL", 5e9), _earnings("AAPL", 3e12)],
         issuers=_issuers(),
     )
-    # SPY/BTC have no CIK here; GOOG and GOOGL share one CIK so only the first is kept; BIGCO qualifies on size.
+    # SPY/BTC have no CIK here; BIGCO qualifies on size; GOOG and GOOGL share one CIK (see the collapse test).
     assert scope == ["AAPL", "BRK-B", "GOOG", "BIGCO"]
+
+
+def test_shared_cik_collapse_is_reported_as_a_pair_not_dropped_silently() -> None:
+    symbols, collapses = scope_plan(watchlist=["goog", "googl"], earnings=[], issuers=_issuers())
+    assert symbols == ["GOOG"]
+    assert collapses == [("GOOGL", "GOOG")]
 
 
 # ── collector with a fake fetcher ──────────────────────────────────────────
@@ -522,37 +586,99 @@ def _submissions_json(rows: list[dict[str, str]]) -> bytes:
     ).encode()
 
 
-async def test_later_filing_on_a_stored_day_is_summed_not_overwritten(tmp_path: Path) -> None:
-    first_row = _brk_row(BRK_PURCHASE)
-    second_row = {**first_row, "accessionNumber": SAME_DAY_SECOND}
-    second_url = (
+def _amendment_xml_with_new_row() -> bytes:
+    """The recorded purchase XML plus one extra open-market buy on 2026-11-13 (derived for this test only)."""
+    extra = b"""<nonDerivativeTransaction>
+            <securityTitle><value>Class B Common Stock</value></securityTitle>
+            <transactionDate><value>2026-11-13</value></transactionDate>
+            <transactionCoding><transactionCode>P</transactionCode></transactionCoding>
+            <transactionAmounts>
+                <transactionShares><value>10</value></transactionShares>
+                <transactionPricePerShare><value>600.00</value></transactionPricePerShare>
+            </transactionAmounts>
+        </nonDerivativeTransaction>
+        </nonDerivativeTable>"""
+    xml = _read("form4_brkb_purchase_0001193125-26-463989.xml")
+    assert xml.count(b"</nonDerivativeTable>") == 1
+    return xml.replace(b"</nonDerivativeTable>", extra)
+
+
+async def test_restating_4_a_is_not_counted_twice(tmp_path: Path) -> None:
+    original = _brk_row(BRK_PURCHASE)
+    amendment = {**original, "accessionNumber": SAME_DAY_SECOND, "form": "4/A"}
+    amendment_url = (
         f"https://www.sec.gov/Archives/edgar/data/1067983/{SAME_DAY_SECOND.replace('-', '')}/ownership.xml"
     )
     purchase_xml = _read("form4_brkb_purchase_0001193125-26-463989.xml")
-    fetcher = FakeFetcher({SUBMISSIONS_BRK: _submissions_json([first_row]), BRK_PURCHASE_URL: purchase_xml})
+    fetcher = FakeFetcher({SUBMISSIONS_BRK: _submissions_json([original]), BRK_PURCHASE_URL: purchase_xml})
     ctx, store = _ctx(tmp_path, fetcher)
     await InsiderForm4Collector().run(ctx)
 
-    # Second run: SEC now also lists a filing for the same transaction date, newer than the stored cursor.
-    fetcher.routes[SUBMISSIONS_BRK] = _submissions_json([second_row, first_row])
-    fetcher.routes[second_url] = purchase_xml
+    # The 4/A repeats the original's open-market rows, and it is newer than the stored cursor.
+    fetcher.routes[SUBMISSIONS_BRK] = _submissions_json([amendment, original])
+    fetcher.routes[amendment_url] = purchase_xml
     fetcher.calls.clear()
     result = await InsiderForm4Collector().run(ctx)
 
-    assert result.items == 1
-    assert [c for c in fetcher.calls if c.endswith(".xml")] == [
-        second_url
-    ]  # the stored filing is not refetched
-    points = store.query_indicator("insider.tx:BRK-B")
-    assert len(points) == 1
-    point = points[0]
-    assert point.ts == datetime(2026, 11, 12, tzinfo=UTC)
-    assert point.value == 842.0
-    assert point.meta["buy_shares"] == 842.0
-    assert point.meta["buy_count"] == 4
-    assert point.meta["filings"] == [BRK_PURCHASE, SAME_DAY_SECOND]
-    assert point.meta["buy_value_usd"] == pytest.approx(2 * (54 * 593.75 + 367 * 594.40))
+    assert result.items == 0  # nothing new was counted
+    assert [c for c in fetcher.calls if c.endswith(".xml")] == [amendment_url]
+    (point,) = store.query_indicator("insider.tx:BRK-B")
+    assert point.value == 421.0
+    assert point.meta["buy_count"] == 2
+    assert point.meta["filings"] == [BRK_PURCHASE]
     assert store.kv_get("insider.last:1067983") == SAME_DAY_SECOND
+
+
+async def test_4_a_with_a_new_row_adds_only_that_row(tmp_path: Path) -> None:
+    original = _brk_row(BRK_PURCHASE)
+    amendment = {**original, "accessionNumber": SAME_DAY_SECOND, "form": "4/A"}
+    amendment_url = (
+        f"https://www.sec.gov/Archives/edgar/data/1067983/{SAME_DAY_SECOND.replace('-', '')}/ownership.xml"
+    )
+    fetcher = FakeFetcher(
+        {
+            SUBMISSIONS_BRK: _submissions_json([original]),
+            BRK_PURCHASE_URL: _read("form4_brkb_purchase_0001193125-26-463989.xml"),
+        }
+    )
+    ctx, store = _ctx(tmp_path, fetcher)
+    await InsiderForm4Collector().run(ctx)
+
+    fetcher.routes[SUBMISSIONS_BRK] = _submissions_json([amendment, original])
+    fetcher.routes[amendment_url] = _amendment_xml_with_new_row()
+    result = await InsiderForm4Collector().run(ctx)
+
+    assert result.items == 1
+    by_day = {p.ts.date(): p for p in store.query_indicator("insider.tx:BRK-B")}
+    assert by_day[date(2026, 11, 12)].value == 421.0  # the restated rows are not added again
+    assert by_day[date(2026, 11, 13)].value == 10.0
+    assert by_day[date(2026, 11, 13)].meta["filings"] == [SAME_DAY_SECOND]
+
+
+async def test_shared_cik_symbol_is_reported_and_recorded_as_an_alias(tmp_path: Path) -> None:
+    settings = MarketsSettings(data_dir=tmp_path / "m", autostart_runner=False, sentiment_backend="lexicon")
+    settings.ref_dir.mkdir(parents=True, exist_ok=True)
+    tickers = {
+        "0": {"cik_str": 1652044, "ticker": "GOOG", "title": "Alphabet"},
+        "1": {"cik_str": 1652044, "ticker": "GOOGL", "title": "Alphabet"},
+    }
+    (settings.ref_dir / "company_tickers.json").write_text(json.dumps(tickers), encoding="utf-8")
+    store = MarketsStore(tmp_path / "m.sqlite")
+    store.set_watchlist(["GOOGL", "GOOG"])
+    fetcher = FakeFetcher({"https://data.sec.gov/submissions/CIK0001652044.json": _submissions_json([])})
+    ctx = CollectorContext(
+        settings=settings,
+        store=store,
+        http=fetcher,  # type: ignore[arg-type]
+        registry=None,  # type: ignore[arg-type]
+        now=lambda: NOW,
+    )
+
+    result = await InsiderForm4Collector().run(ctx)
+
+    assert any("GOOGL" in note and "GOOG" in note and "every share class" in note for note in result.notes)
+    assert store.kv_get("insider.alias:GOOGL") == "GOOG"
+    assert fetcher.calls == ["https://data.sec.gov/submissions/CIK0001652044.json"]
 
 
 # ── collector: company rotation ────────────────────────────────────────────

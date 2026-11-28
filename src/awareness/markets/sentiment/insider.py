@@ -19,7 +19,7 @@ import logging
 import math
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -46,7 +46,9 @@ MARKET_CAP_MIN_USD = 20_000_000_000.0
 EARNINGS_WINDOW_DAYS = 30
 CURSOR_KEY = "insider.cursor"
 LAST_KEY_PREFIX = "insider.last:"
+ALIAS_KEY_PREFIX = "insider.alias:"
 DEFAULT_SUMMARY_DAYS = 90
+OPEN_CODES = frozenset({BUY_CODE, SELL_CODE})
 
 
 # ── value objects ──────────────────────────────────────────────────────────
@@ -285,14 +287,20 @@ def _owner_dicts(owners: Iterable[Owner]) -> list[dict[str, Any]]:
     return [{"name": owner.name, "role": owner.role} for owner in owners]
 
 
-def _day_meta(form: Form4, day: date) -> dict[str, Any] | None:
-    """Meta fragment of one filing on one date; None when the filing has no open-market row that day."""
-    day_rows = [row for row in form.rows if row.tx_date == day]
+def _owner_key(form: Form4) -> str:
+    return "|".join(sorted(owner.name for owner in form.owners))
+
+
+def row_key(form: Form4, row: OpenRow) -> str:
+    """Identity of one transaction row across filings: reporting owners, date, code, shares and price."""
+    return f"{_owner_key(form)}|{row.tx_date.isoformat()}|{row.code}|{row.shares!r}|{row.price!r}"
+
+
+def _day_meta(form: Form4, day_rows: Sequence[OpenRow], keys: Sequence[str]) -> dict[str, Any]:
+    """Meta fragment of one filing's new rows on one date. The caller has already removed restated rows."""
     buys = [row for row in day_rows if row.code == BUY_CODE]
     sells = [row for row in day_rows if row.code == SELL_CODE]
-    if not buys and not sells:
-        return None
-    other = Counter(row.code for row in day_rows if row.code not in {BUY_CODE, SELL_CODE})
+    other = Counter(row.code for row in day_rows if row.code not in OPEN_CODES)
     return {
         "buy_shares": sum(row.shares for row in buys),
         "sell_shares": sum(row.shares for row in sells),
@@ -305,6 +313,7 @@ def _day_meta(form: Form4, day: date) -> dict[str, Any] | None:
         "filings": [form.accession],
         "insiders": _owner_dicts(form.owners),
         "other_codes": dict(other),
+        "tx_keys": [{"key": key, "accession": form.accession} for key in keys],
     }
 
 
@@ -321,6 +330,7 @@ def _empty_meta() -> dict[str, Any]:
         "filings": [],
         "insiders": [],
         "other_codes": {},
+        "tx_keys": [],
     }
 
 
@@ -342,6 +352,7 @@ def _merge_meta(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         "filings": _unique([*base["filings"], *other["filings"]]),
         "insiders": insiders,
         "other_codes": dict(codes),
+        "tx_keys": _unique_dicts([*base.get("tx_keys", []), *other.get("tx_keys", [])]),
     }
 
 
@@ -363,17 +374,33 @@ def _point(symbol: str, day: date, meta: dict[str, Any], source: ProviderRef) ->
     )
 
 
-def aggregate_points(symbol: str, forms: Sequence[Form4]) -> list[IndicatorPoint]:
+def aggregate_points(
+    symbol: str,
+    forms: Sequence[Form4],
+    *,
+    known: Mapping[str, str] | None = None,
+) -> list[IndicatorPoint]:
     """One point per transaction date with open-market activity, across the given filings.
 
-    Pure: the caller decides which filings are new. Days with only non-open-market codes produce no point.
+    Each transaction row is counted once. ``known`` maps the row keys already stored to the accession that stored
+    them. A row whose key was already counted from a different filing is a restatement (an amendment that repeats
+    an original's rows) and adds nothing; rows repeated inside one filing all count. A date gets a point only when
+    the filing reports an open-market row that day. Pure: the caller decides which filings are new.
     """
+    seen: dict[str, str] = dict(known or {})
     per_day: dict[date, tuple[dict[str, Any], ProviderRef]] = {}
     for form in forms:
-        for day in sorted({row.tx_date for row in form.rows}):
-            fragment = _day_meta(form, day)
-            if fragment is None:
-                continue
+        open_days = {row.tx_date for row in form.rows if row.code in OPEN_CODES}
+        by_day: dict[date, list[tuple[str, OpenRow]]] = {}
+        for row in form.rows:
+            key = row_key(form, row)
+            if seen.get(key, form.accession) == form.accession:
+                by_day.setdefault(row.tx_date, []).append((key, row))
+        for day in sorted(open_days & by_day.keys()):
+            pairs = by_day[day]
+            for key, _ in pairs:
+                seen[key] = form.accession
+            fragment = _day_meta(form, [row for _, row in pairs], [key for key, _ in pairs])
             if day in per_day:
                 meta, source = per_day[day]
                 per_day[day] = (_merge_meta(meta, fragment), source)
@@ -386,8 +413,8 @@ def aggregate_points(symbol: str, forms: Sequence[Form4]) -> list[IndicatorPoint
 def merge_point(existing: IndicatorPoint | None, incoming: IndicatorPoint) -> IndicatorPoint:
     """Combine a day's totals with what the store already holds for that day.
 
-    The caller passes only filings not yet stored (see the collector), so the two sets are disjoint and the
-    totals add. The first stored source is kept.
+    The caller builds ``incoming`` with ``aggregate_points(..., known=...)``, so its rows are not already stored and
+    the totals add. The first stored source is kept.
     """
     if existing is None:
         return incoming
@@ -458,7 +485,24 @@ def scope_symbols(
 ) -> list[str]:
     """Equity symbols with a SEC CIK: the watchlist, then large caps with earnings near today.
 
-    Share classes that share a CIK are collapsed to the first symbol in scope (one filing history per company).
+    See :func:`scope_plan` for the share-class collapse.
+    """
+    symbols, _ = scope_plan(watchlist=watchlist, earnings=earnings, issuers=issuers)
+    return symbols
+
+
+def scope_plan(
+    *,
+    watchlist: Iterable[str],
+    earnings: Iterable[CorpEvent],
+    issuers: dict[str, SecIssuer],
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Scope symbols, plus the collapses made for them.
+
+    Symbols that share a CIK (share classes such as GOOG and GOOGL) are collapsed to the first one in scope, because
+    a filing history is per company. The result is ``(symbols, collapses)`` where each collapse is
+    ``(dropped_symbol, kept_symbol)``. The kept symbol's Form 4 rows cover every class of the issuer, so the
+    collector reports each collapse rather than dropping the symbol silently.
     """
     ordered: list[str] = []
     for raw in watchlist:
@@ -476,14 +520,19 @@ def scope_symbols(
         if symbol not in ordered:
             ordered.append(symbol)
     out: list[str] = []
-    seen_ciks: set[int] = set()
+    kept_by_cik: dict[int, str] = {}
+    collapses: list[tuple[str, str]] = []
     for symbol in ordered:
         issuer = issuers.get(symbol)
-        if issuer is None or issuer.cik in seen_ciks:
+        if issuer is None:
             continue
-        seen_ciks.add(issuer.cik)
+        kept = kept_by_cik.get(issuer.cik)
+        if kept is not None:
+            collapses.append((symbol, kept))
+            continue
+        kept_by_cik[issuer.cik] = symbol
         out.append(symbol)
-    return out
+    return out, collapses
 
 
 def _known_accessions(points: Iterable[IndicatorPoint]) -> set[str]:
@@ -492,6 +541,20 @@ def _known_accessions(points: Iterable[IndicatorPoint]) -> set[str]:
         for accession in point.meta.get("filings", []):
             if isinstance(accession, str):
                 known.add(accession)
+    return known
+
+
+def _known_tx_keys(points: Iterable[IndicatorPoint]) -> dict[str, str]:
+    """Row key -> accession that stored it, across stored points."""
+    known: dict[str, str] = {}
+    for point in points:
+        for entry in point.meta.get("tx_keys", []):
+            if (
+                isinstance(entry, dict)
+                and isinstance(entry.get("key"), str)
+                and isinstance(entry.get("accession"), str)
+            ):
+                known[entry["key"]] = entry["accession"]
     return known
 
 
@@ -512,11 +575,18 @@ class InsiderForm4Collector:
             raise FetchError(COLLECTOR_NAME, None, "SEC ticker reference missing; run ref.sec_tickers first")
         earnings_start = now.date() - timedelta(days=EARNINGS_WINDOW_DAYS)
         earnings_end = now.date() + timedelta(days=EARNINGS_WINDOW_DAYS)
-        scope = scope_symbols(
+        scope, collapses = scope_plan(
             watchlist=ctx.store.get_watchlist(),
             earnings=ctx.store.query_corp(earnings_start, earnings_end, types=("earnings",)),
             issuers=issuers,
         )
+        notes: list[str] = []
+        for dropped, kept in collapses:
+            ctx.store.kv_set(f"{ALIAS_KEY_PREFIX}{dropped}", kept)
+            notes.append(
+                f"{dropped} shares CIK {issuers[kept].cik} with {kept}: its Form 4 rows are recorded under {kept} "
+                f"for every share class; {dropped} has no separate insider.tx indicator"
+            )
         if not scope:
             return CollectorResult(items=0, notes=["no equity symbols with a SEC CIK in scope"])
 
@@ -529,7 +599,6 @@ class InsiderForm4Collector:
         ]
         ctx.store.kv_set(CURSOR_KEY, (start + len(batch)) % len(scope))
 
-        notes: list[str] = []
         stored = 0
         failures: list[FetchError] = []
         for symbol in batch:
@@ -565,6 +634,7 @@ class InsiderForm4Collector:
         cutoff = now - timedelta(days=LOOKBACK_DAYS + 30)
         existing_points = ctx.store.query_indicator(indicator, since=cutoff)
         known = _known_accessions(existing_points)
+        known_keys = _known_tx_keys(existing_points)
         last_key = f"{LAST_KEY_PREFIX}{issuer.cik}"
         last_raw = ctx.store.kv_get(last_key)
         last_accession = last_raw if isinstance(last_raw, str) else None
@@ -601,10 +671,12 @@ class InsiderForm4Collector:
                 continue
             forms.append(form)
 
+        contributed = 0
         if forms:
+            new_points = aggregate_points(symbol, forms, known=known_keys)
             existing_by_ts = {p.ts: p for p in existing_points}
-            merged = [merge_point(existing_by_ts.get(p.ts), p) for p in aggregate_points(symbol, forms)]
-            ctx.store.upsert_indicator_points(merged)
+            ctx.store.upsert_indicator_points([merge_point(existing_by_ts.get(p.ts), p) for p in new_points])
+            contributed = len(_known_accessions(new_points))
         if cursor is not None:
             ctx.store.kv_set(last_key, cursor)
-        return len(forms), notes
+        return contributed, notes
