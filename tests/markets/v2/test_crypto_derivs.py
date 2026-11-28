@@ -368,3 +368,73 @@ async def test_no_crypto_on_watchlist_is_a_noted_empty_run(tmp_path: Path) -> No
     assert result.items == 0
     assert fetcher.calls == []
     assert result.notes == ["no crypto assets on the watchlist"]
+
+
+def test_bybit_ratio_with_zero_buy_side_is_skipped() -> None:
+    payload = {
+        "retCode": 0,
+        "retMsg": "OK",
+        "result": {
+            "list": [
+                {"buyRatio": "0", "sellRatio": "0.3", "timestamp": "1795903200000"},
+                {"buyRatio": "0.6", "sellRatio": "0.4", "timestamp": "1795899600000"},
+            ]
+        },
+    }
+    points = parse_bybit_account_ratio(payload, base="BTC", fetched_at=FETCHED_AT, url=URL)
+    assert [p.value for p in points] == [pytest.approx(1.5)]
+
+
+def test_binance_premium_index_error_body_raises_not_empty_success() -> None:
+    with pytest.raises(ValueError, match="binance error -1121"):
+        parse_binance_premium_index(
+            {"code": -1121, "msg": "Invalid symbol."}, base="BTC", fetched_at=FETCHED_AT, url=URL
+        )
+
+
+def test_binance_premium_index_without_rate_or_time_raises() -> None:
+    with pytest.raises(ValueError, match="lacks a usable"):
+        parse_binance_premium_index(
+            {"symbol": "BTCUSDT", "markPrice": "59339.5", "lastFundingRate": ""},
+            base="BTC",
+            fetched_at=FETCHED_AT,
+            url=URL,
+        )
+
+
+async def test_premium_index_error_body_is_a_failed_run(tmp_path: Path) -> None:
+    routes: dict[str, Any] = {
+        f"{BINANCE_BASE}/fapi/v1/premiumIndex|BTCUSDT": {"code": -1121, "msg": "Invalid symbol."}
+    }
+    ctx, store = _context(tmp_path, FakeFetcher(routes), ["BTC"])
+    with pytest.raises(FetchError, match="all crypto derivatives endpoints failed"):
+        await CryptoDerivativesCollector().run(ctx)
+    assert store.latest_indicator("deriv.funding:BTC.binance") is None
+
+
+async def test_zero_point_response_counts_as_failed_endpoint(tmp_path: Path) -> None:
+    # Bybit answers with rows whose buy side is zero: no usable point, so the only endpoint is a failure.
+    zero_buy = {
+        "retCode": 0,
+        "retMsg": "OK",
+        "result": {"list": [{"buyRatio": "0", "sellRatio": "0.4", "timestamp": "1795899600000"}]},
+    }
+    routes: dict[str, Any] = {f"{BYBIT_BASE}/v5/market/account-ratio|BTCUSDT": zero_buy}
+    ctx, _ = _context(tmp_path, FakeFetcher(routes), ["BTC"])
+    with pytest.raises(FetchError, match="all crypto derivatives endpoints failed"):
+        await CryptoDerivativesCollector().run(ctx)
+
+
+async def test_refused_venue_is_skipped_for_every_base_in_the_run(tmp_path: Path) -> None:
+    routes = dict(BTC_ROUTES)
+    for key in list(routes):
+        if key.startswith(BINANCE_BASE):
+            routes[key] = FetchError(key, 451, "Unavailable For Legal Reasons")
+    fetcher = FakeFetcher(routes)
+    ctx, store = _context(tmp_path, fetcher, ["BTC", "ETH"])
+    result = await CryptoDerivativesCollector().run(ctx)
+
+    binance_calls = [c for c in fetcher.calls if c.startswith(BINANCE_BASE)]
+    assert len(binance_calls) == 1  # one probe for the whole run, not one per base
+    assert sum("venue unavailable" in n for n in result.notes) == 1
+    assert store.latest_indicator("deriv.funding:BTC.bybit") is not None

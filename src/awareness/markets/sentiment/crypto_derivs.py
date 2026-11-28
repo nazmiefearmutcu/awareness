@@ -154,6 +154,12 @@ def parse_binance_premium_index(
 ) -> list[IndicatorPoint]:
     """Current funding (``lastFundingRate``) stamped at the provider ``time``."""
     body = _object(payload)
+    if "code" in body or "msg" in body:
+        raise ValueError(f"binance error {body.get('code')}: {body.get('msg')}")
+    ts = _ms_ts(body.get("time"))
+    value = _num(body.get("lastFundingRate"))
+    if ts is None or value is None:
+        raise ValueError("premiumIndex body lacks a usable lastFundingRate and time")
     ref = _ref("binance", url, fetched_at)
     next_funding = _ms_ts(body.get("nextFundingTime"))
     meta = _meta(
@@ -161,13 +167,7 @@ def parse_binance_premium_index(
         index_price=_num(body.get("indexPrice")),
         next_funding_time=next_funding.isoformat() if next_funding else None,
     )
-    point = _point(
-        f"deriv.funding:{base}.binance",
-        _ms_ts(body.get("time")),
-        _num(body.get("lastFundingRate")),
-        ref,
-        meta,
-    )
+    point = _point(f"deriv.funding:{base}.binance", ts, value, ref, meta)
     return _collect([point])
 
 
@@ -255,8 +255,8 @@ def parse_bybit_account_ratio(
     for row in _bybit_list(payload):
         buy = _num(row.get("buyRatio"))
         sell = _num(row.get("sellRatio"))
-        if buy is None or sell is None or sell == 0:
-            continue  # a ratio needs both sides; never invent one
+        if not buy or not sell:
+            continue  # a ratio needs both sides, each above zero; never invent one
         points.append(
             _point(
                 f"deriv.lsr:{base}.bybit",
@@ -389,6 +389,7 @@ class _Run:
     points: list[IndicatorPoint] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     ok: int = 0
+    unavailable: set[str] = field(default_factory=set)  # venues refused earlier in this run ("binance", ...)
 
 
 def _unavailable(exc: FetchError) -> bool:
@@ -398,16 +399,22 @@ def _unavailable(exc: FetchError) -> bool:
 async def _endpoint(
     ctx: CollectorContext,
     run: _Run,
+    venue: str,
     label: str,
     url: str,
     parse: Callable[..., list[IndicatorPoint]],
     base: str,
 ) -> str:
-    """Fetch and parse one endpoint. Returns ``"ok"``, ``"failed"`` or ``"unavailable"``."""
+    """Fetch and parse one endpoint. Returns ``"ok"``, ``"failed"`` or ``"unavailable"``.
+
+    A response that parses to zero points counts as ``"failed"``: an error body or an empty payload must not
+    pass for a healthy endpoint.
+    """
     try:
         res: FetchResult = await ctx.http.get(url, profile="bot")
     except FetchError as exc:
         if _unavailable(exc):
+            run.unavailable.add(venue)
             run.notes.append(
                 f"{label}: venue unavailable from this location (HTTP {exc.status}); skipped for this run"
             )
@@ -419,12 +426,17 @@ async def _endpoint(
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         run.notes.append(f"{label}: {exc}")
         return "failed"
+    if not parsed:
+        run.notes.append(f"{label}: no usable rows in the response")
+        return "failed"
     run.points.extend(parsed)
     run.ok += 1
     return "ok"
 
 
 async def _binance(ctx: CollectorContext, run: _Run, base: str) -> None:
+    if "binance" in run.unavailable:
+        return  # refused earlier in this run; already noted
     symbol = f"{base}USDT"
     endpoints: list[tuple[str, str, dict[str, Any], Callable[..., list[IndicatorPoint]]]] = [
         ("premiumIndex", "/fapi/v1/premiumIndex", {"symbol": symbol}, parse_binance_premium_index),
@@ -461,13 +473,15 @@ async def _binance(ctx: CollectorContext, run: _Run, base: str) -> None:
     ]
     for label, path, params, parse in endpoints:
         outcome = await _endpoint(
-            ctx, run, f"binance {base} {label}", _url(BINANCE_BASE, path, params), parse, base
+            ctx, run, "binance", f"binance {base} {label}", _url(BINANCE_BASE, path, params), parse, base
         )
         if outcome == "unavailable":
             return  # a refused venue is not probed further in this run
 
 
 async def _bybit(ctx: CollectorContext, run: _Run, base: str) -> None:
+    if "bybit" in run.unavailable:
+        return
     symbol = f"{base}USDT"
     endpoints: list[tuple[str, str, dict[str, Any], Callable[..., list[IndicatorPoint]]]] = [
         (
@@ -491,13 +505,15 @@ async def _bybit(ctx: CollectorContext, run: _Run, base: str) -> None:
     ]
     for label, path, params, parse in endpoints:
         outcome = await _endpoint(
-            ctx, run, f"bybit {base} {label}", _url(BYBIT_BASE, path, params), parse, base
+            ctx, run, "bybit", f"bybit {base} {label}", _url(BYBIT_BASE, path, params), parse, base
         )
         if outcome == "unavailable":
             return
 
 
 async def _deribit(ctx: CollectorContext, run: _Run, base: str) -> None:
+    if "deribit" in run.unavailable:
+        return
     if base not in DERIBIT_CURRENCIES:
         run.notes.append(f"deribit {base}: no listed options market in scope (BTC and ETH only)")
         return
@@ -511,6 +527,7 @@ async def _deribit(ctx: CollectorContext, run: _Run, base: str) -> None:
     outcome = await _endpoint(
         ctx,
         run,
+        "deribit",
         f"deribit {base} dvol",
         _url(DERIBIT_BASE, "/get_volatility_index_data", dvol_params),
         parse_deribit_dvol,
@@ -521,6 +538,7 @@ async def _deribit(ctx: CollectorContext, run: _Run, base: str) -> None:
     await _endpoint(
         ctx,
         run,
+        "deribit",
         f"deribit {base} book_summary",
         _url(DERIBIT_BASE, "/get_book_summary_by_currency", {"currency": base, "kind": "option"}),
         parse_deribit_put_call_oi,
