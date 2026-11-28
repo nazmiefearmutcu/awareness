@@ -70,6 +70,9 @@ BLS_DAILY_BUDGET_KEYLESS = 20  # BLS v1 allows 25 requests per day; keep a margi
 BLS_DAILY_BUDGET_KEYED = 450  # BLS v2 registered key allows 500 per day
 BLS_MAX_SERIES_KEYLESS = 25
 BLS_MAX_SERIES_KEYED = 50
+BLS_MISS_BASE = timedelta(minutes=30)  # first back-off after a run without the official value
+BLS_MISS_MAX = timedelta(hours=4)
+BLS_MISS_KEY = "bls.miss:{event}"  # kv: {"misses": n, "last": iso} per US event id
 
 TRANSFORMS = frozenset({"level", "diff", "pct_change", "yoy_pct"})
 FREQUENCIES = frozenset({"monthly", "weekly", "quarterly"})
@@ -409,7 +412,7 @@ class CensusIndicatorsCollector:
             dated = [stamp for _, stamp in items if stamp is not None]
             newest = max(dated).date().isoformat() if dated else "unknown"
             notes.append(f"census RSS: {len(items)} item(s), newest pubDate {newest}")
-        except (FetchError, ValueError) as exc:
+        except (FetchError, ValueError, etree.LxmlError) as exc:
             notes.append(f"census RSS unavailable: {exc}")
         start, end = day_bounds(start_day, end_day)
         changed = store_merge(ctx, incoming, start, end, now)
@@ -435,11 +438,121 @@ def _bls_budget_key(now: datetime) -> str:
     return BLS_BUDGET_KEY.format(day=now.date().isoformat())
 
 
-class UsActualsCollector:
-    """Fills official actuals for released US events (BLS and FRED), one BLS request per run.
+def _bls_start_year(rule: SeriesRule, release: date) -> int:
+    """First year the BLS request must cover for this release: its reference period and comparison base."""
+    target = _reference_period(rule, release)
+    if rule.transform == "level":
+        base = target
+    elif rule.transform == "yoy_pct":
+        base = _shift_months(target, -12)
+    else:
+        base = _shift_months(target, -1)
+    return base.year
 
-    Fill-only: values are written through ``store_merge`` with the stored event's id, so a value from a
-    higher-ranked provider (or one already stored) is never overwritten.
+
+def _bls_due(ctx: CollectorContext, now: datetime, event_id: str) -> bool:
+    """False while a BLS event is cooling down after a run that did not find its official value."""
+    raw = ctx.store.kv_get(BLS_MISS_KEY.format(event=event_id))
+    if not isinstance(raw, dict):
+        return True
+    try:
+        misses = max(int(raw["misses"]), 1)
+        last = datetime.fromisoformat(str(raw["last"]))
+    except (KeyError, TypeError, ValueError):
+        return True
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
+    cooldown = min(BLS_MISS_BASE * (2 ** (misses - 1)), BLS_MISS_MAX)
+    return now >= last + cooldown
+
+
+def _bls_record_miss(ctx: CollectorContext, now: datetime, event_id: str) -> None:
+    raw = ctx.store.kv_get(BLS_MISS_KEY.format(event=event_id))
+    misses = 0
+    if isinstance(raw, dict):
+        try:
+            misses = int(raw["misses"])
+        except (KeyError, TypeError, ValueError):
+            misses = 0
+    ctx.store.kv_set(BLS_MISS_KEY.format(event=event_id), {"misses": misses + 1, "last": now.isoformat()})
+
+
+async def _fetch_fred(
+    ctx: CollectorContext,
+    now: datetime,
+    pending: list[tuple[EconEvent, SeriesRule]],
+    observations: dict[tuple[str, str], list[tuple[date, float]]],
+    refs: dict[tuple[str, str], ProviderRef],
+    notes: list[str],
+) -> tuple[int, int]:
+    """Keyless FRED CSV per FRED-mapped series. Returns ``(attempts, successes)``."""
+    attempts = 0
+    successes = 0
+    for series_id in sorted({rule.series for _, rule in pending if rule.source == "fred"}):
+        attempts += 1
+        cosd = (now.date() - timedelta(days=FRED_HISTORY_DAYS)).isoformat()
+        url = f"{FRED_CSV_URL}?id={series_id}&cosd={cosd}"
+        try:
+            response = await ctx.http.get(url, profile="bot")
+            observations[("fred", series_id)] = parse_fred_csv(response.text)
+            refs[("fred", series_id)] = ProviderRef(provider="fred", url=url, fetched_at=response.fetched_at)
+            successes += 1
+        except (FetchError, ValueError) as exc:
+            notes.append(f"FRED {series_id} unavailable: {exc}")
+    return attempts, successes
+
+
+def _build_actuals(
+    ctx: CollectorContext,
+    now: datetime,
+    pending: list[tuple[EconEvent, SeriesRule]],
+    observations: dict[tuple[str, str], list[tuple[date, float]]],
+    refs: dict[tuple[str, str], ProviderRef],
+    bls_ok: bool,
+) -> tuple[list[EconEvent], list[str], int]:
+    """Same-id actual records for pending events whose official value is ready, plus the BLS ids that filled
+    and the number still waiting. A BLS event that stays unresolved after a successful BLS request backs off."""
+    incoming: list[EconEvent] = []
+    filled_bls: list[str] = []
+    waiting = 0
+    for event, rule in pending:
+        key = (rule.source, rule.series)
+        release = event.scheduled_at.astimezone(NY_TZ).date()
+        result = compute_actual(rule, observations[key], release) if key in observations else None
+        if result is None:
+            if rule.source == "bls" and bls_ok:
+                _bls_record_miss(ctx, now, event.id)
+            waiting += 1
+            continue
+        text, value, unit = result
+        if rule.source == "bls":
+            filled_bls.append(event.id)
+        incoming.append(
+            EconEvent(
+                id=event.id,
+                country=event.country,
+                currency=event.currency,
+                title=event.title,
+                category=event.category,
+                scheduled_at=event.scheduled_at,
+                all_day=event.all_day,
+                importance=event.importance,
+                actual=text,
+                actual_value=value,
+                unit=unit,
+                sources=[refs[key]],
+            )
+        )
+    return incoming, filled_bls, waiting
+
+
+class UsActualsCollector:
+    """Fills official actuals for released US events (BLS and FRED).
+
+    BLS is one POST per run, sent only while some BLS-mapped event is due. An event whose official value
+    was not found backs off (30 min, doubling, capped at 4 h), so a permanently refused event cannot use
+    up the daily budget. Fill-only: values are written through ``store_merge`` with the stored event's id,
+    so a value from a higher-ranked provider (or one already stored) is never overwritten.
     """
 
     name = "econ.us_actuals"
@@ -458,71 +571,49 @@ class UsActualsCollector:
         refs: dict[tuple[str, str], ProviderRef] = {}
         attempts = 0
         successes = 0
+        bls_ok = False
 
-        bls_ids = sorted({rule.series for _, rule in pending if rule.source == "bls"})
-        if bls_ids:
-            got, attempted = await self._fetch_bls(ctx, now, bls_ids, notes)
-            if attempted:
-                attempts += 1
-            if got is not None:
-                successes += 1
-                observations.update(got[0])
-                refs.update(got[1])
-
-        for series_id in sorted({rule.series for _, rule in pending if rule.source == "fred"}):
-            attempts += 1
-            cosd = (now.date() - timedelta(days=FRED_HISTORY_DAYS)).isoformat()
-            url = f"{FRED_CSV_URL}?id={series_id}&cosd={cosd}"
-            try:
-                response = await ctx.http.get(url, profile="bot")
-                observations[("fred", series_id)] = parse_fred_csv(response.text)
-                refs[("fred", series_id)] = ProviderRef(
-                    provider="fred", url=url, fetched_at=response.fetched_at
+        bls_pending = [(event, rule) for event, rule in pending if rule.source == "bls"]
+        if bls_pending:
+            due = [event for event, _ in bls_pending if _bls_due(ctx, now, event.id)]
+            if due:
+                series_ids = sorted({rule.series for _, rule in bls_pending})
+                needed = [
+                    _bls_start_year(rule, event.scheduled_at.astimezone(NY_TZ).date())
+                    for event, rule in bls_pending
+                ]
+                start_year = min([now.year - 1, *needed])
+                got, attempted = await self._fetch_bls(ctx, now, series_ids, start_year, notes)
+                if attempted:
+                    attempts += 1
+                if got is not None:
+                    successes += 1
+                    bls_ok = True
+                    observations.update(got[0])
+                    refs.update(got[1])
+            else:
+                notes.append(
+                    f"{len(bls_pending)} BLS-mapped US event(s) cooling down before the next BLS request"
                 )
-                successes += 1
-            except (FetchError, ValueError) as exc:
-                notes.append(f"FRED {series_id} unavailable: {exc}")
+
+        fred_attempts, fred_successes = await _fetch_fred(ctx, now, pending, observations, refs, notes)
+        attempts += fred_attempts
+        successes += fred_successes
         if attempts and not successes:
             raise FetchError(FRED_CSV_URL, None, "every official US actuals source failed")
 
-        incoming: list[EconEvent] = []
-        waiting = 0
-        for event, rule in pending:
-            key = (rule.source, rule.series)
-            if key not in observations:
-                waiting += 1
-                continue
-            release = event.scheduled_at.astimezone(NY_TZ).date()
-            result = compute_actual(rule, observations[key], release)
-            if result is None:
-                waiting += 1
-                continue
-            text, value, unit = result
-            incoming.append(
-                EconEvent(
-                    id=event.id,
-                    country=event.country,
-                    currency=event.currency,
-                    title=event.title,
-                    category=event.category,
-                    scheduled_at=event.scheduled_at,
-                    all_day=event.all_day,
-                    importance=event.importance,
-                    actual=text,
-                    actual_value=value,
-                    unit=unit,
-                    sources=[refs[key]],
-                )
-            )
+        incoming, filled_bls, waiting = _build_actuals(ctx, now, pending, observations, refs, bls_ok)
         if waiting:
             notes.append(f"{waiting} mapped US event(s) await the official release")
         if not incoming:
             return CollectorResult(items=0, notes=notes)
         changed = store_merge(ctx, incoming, now - ACTUAL_LOOKBACK, now - ACTUAL_SETTLE, now)
+        for filled_id in filled_bls:
+            ctx.store.kv_delete(BLS_MISS_KEY.format(event=filled_id))
         return CollectorResult(items=len(changed), notes=notes)
 
     async def _fetch_bls(
-        self, ctx: CollectorContext, now: datetime, series_ids: list[str], notes: list[str]
+        self, ctx: CollectorContext, now: datetime, series_ids: list[str], start_year: int, notes: list[str]
     ) -> tuple[
         tuple[dict[tuple[str, str], list[tuple[date, float]]], dict[tuple[str, str], ProviderRef]] | None,
         bool,
@@ -546,7 +637,7 @@ class UsActualsCollector:
         ctx.store.kv_set(budget_key, used + 1)
         body: dict[str, Any] = {
             "seriesid": series_ids,
-            "startyear": str(now.year - 1),
+            "startyear": str(min(start_year, now.year)),
             "endyear": str(now.year),
         }
         if keyed:

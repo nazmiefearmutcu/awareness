@@ -470,3 +470,74 @@ def test_collector_names_and_intervals() -> None:
     )
     assert (us.UsActualsCollector.name, us.UsActualsCollector.interval_s) == ("econ.us_actuals", 1800)
     assert us.CensusIndicatorsCollector.lock_group == us.UsActualsCollector.lock_group == "econ"
+
+
+def _stored_in(ctx: CollectorContext, title: str, start: datetime, end: datetime) -> EconEvent:
+    rows = [e for e in ctx.store.query_econ(start, end) if e.title == title]
+    assert len(rows) == 1
+    return rows[0]
+
+
+def _bls_payload(series: dict[str, list[tuple[int, int, str]]]) -> bytes:
+    body = {
+        "status": "REQUEST_SUCCEEDED",
+        "message": [],
+        "Results": {
+            "series": [
+                {
+                    "seriesID": sid,
+                    "data": [{"year": str(y), "period": f"M{m:02d}", "value": v} for y, m, v in rows],
+                }
+                for sid, rows in series.items()
+            ]
+        },
+    }
+    return json.dumps(body).encode("utf-8")
+
+
+def test_census_non_xml_rss_keeps_the_schedule(tmp_path: Path) -> None:
+    http = FakeFetcher(
+        {
+            us.CENSUS_CALENDAR_URL: _text("census_calendar.html").encode("utf-8"),
+            us.CENSUS_RSS_URL: b"<html><body>Access denied</body>",
+        }
+    )
+    ctx = _context(tmp_path, http, datetime(2026, 11, 28, 12, 0, tzinfo=UTC))
+    result = asyncio.run(us.CensusIndicatorsCollector().run(ctx))
+    assert result.items > 0
+    assert any("census RSS unavailable" in note for note in result.notes)
+    stored = ctx.store.query_econ(datetime(2026, 11, 21, tzinfo=UTC), datetime(2027, 1, 27, tzinfo=UTC))
+    assert "Construction Spending (Construction Put in Place)" in {e.title for e in stored}
+
+
+def test_january_yoy_cpi_fills_from_december_two_years_back(tmp_path: Path) -> None:
+    payload = _bls_payload({"CUUR0000SA0": [(2024, 12, "320.0"), (2025, 12, "326.4")]})
+    http = FakeFetcher({us.BLS_V1_URL: payload})
+    ctx = _context(tmp_path, http, datetime(2026, 1, 14, 12, 0, tzinfo=UTC))
+    ctx.store.upsert_econ_events([_us_event("CPI (y/y)", datetime(2026, 1, 13, 13, 30, tzinfo=UTC))])
+    asyncio.run(us.UsActualsCollector().run(ctx))
+    assert len(http.posts) == 1
+    assert http.posts[0][1]["startyear"] == "2024"
+    stored = _stored_in(ctx, "CPI (y/y)", datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 2, 1, tzinfo=UTC))
+    assert (stored.actual, stored.actual_value, stored.unit) == ("2.0%", 2.0, "%")
+
+
+def test_permanently_refused_bls_event_does_not_starve_a_later_release(tmp_path: Path) -> None:
+    # CPI (y/y) for Nov 2026 is refused by design (Oct 2025 base missing), so it stays pending for 3 days.
+    http = FakeFetcher(_fixture_routes())
+    start = datetime(2026, 11, 10, 14, 0, tzinfo=UTC)
+    ctx = _context(tmp_path, http, start)
+    clock = {"now": start}
+    ctx.now = lambda: clock["now"]  # type: ignore[method-assign]
+    ctx.store.upsert_econ_events([_us_event("CPI (y/y)", datetime(2026, 11, 10, 13, 30, tzinfo=UTC))])
+    collector = us.UsActualsCollector()
+    for step in range(20):  # ten hours of 30-minute runs
+        clock["now"] = start + timedelta(minutes=30 * step)
+        if step == 12:
+            # a publishable release arrives mid-day; its value is in the fixture (Oct 2026)
+            ctx.store.upsert_econ_events([_us_event("CPI (m/m)", clock["now"] - timedelta(minutes=20))])
+        asyncio.run(collector.run(ctx))
+    assert len(http.posts) <= 8
+    assert ctx.store.kv_get("bls.requests:2026-11-10") <= 8
+    assert _stored(ctx, "CPI (m/m)").actual == "0.4%"
+    assert _stored(ctx, "CPI (y/y)").actual is None
