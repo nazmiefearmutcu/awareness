@@ -541,3 +541,57 @@ def test_permanently_refused_bls_event_does_not_starve_a_later_release(tmp_path:
     assert ctx.store.kv_get("bls.requests:2026-11-10") <= 8
     assert _stored(ctx, "CPI (m/m)").actual == "0.4%"
     assert _stored(ctx, "CPI (y/y)").actual is None
+
+
+def test_all_day_release_resolves_the_release_month_not_the_previous_one(tmp_path: Path) -> None:
+    # An all-day row dated 2026-12-01 is stored at 00:00 UTC. Its release day is December 1, so CPI (m/m)
+    # must read the November reference period (lag 1). October alone must never be written as the actual.
+    december = _us_event("CPI (m/m)", datetime(2026, 12, 1, 0, 0, tzinfo=UTC)).model_copy(
+        update={"all_day": True}
+    )
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    october_only = _bls_payload({"CUSR0000SA0": [(2026, 9, "325.0"), (2026, 10, "326.3")]})
+    ctx = _context(tmp_path / "october", FakeFetcher({us.BLS_V1_URL: october_only}), now)
+    ctx.store.upsert_econ_events([december])
+    asyncio.run(us.UsActualsCollector().run(ctx))
+    assert (
+        _stored_in(
+            ctx, "CPI (m/m)", datetime(2026, 11, 25, tzinfo=UTC), datetime(2026, 12, 5, tzinfo=UTC)
+        ).actual
+        is None
+    )
+
+    with_november = _bls_payload(
+        {"CUSR0000SA0": [(2026, 9, "325.0"), (2026, 10, "326.3"), (2026, 11, "327.0")]}
+    )
+    http = FakeFetcher({us.BLS_V1_URL: with_november})
+    ctx = _context(tmp_path / "november", http, now)
+    ctx.store.upsert_econ_events([december])
+    asyncio.run(us.UsActualsCollector().run(ctx))
+    stored = _stored_in(
+        ctx, "CPI (m/m)", datetime(2026, 11, 25, tzinfo=UTC), datetime(2026, 12, 5, tzinfo=UTC)
+    )
+    # November over October: 327.0 / 326.3 - 1 = 0.21% -> "0.2%" (October over September would give 0.4%)
+    assert (stored.actual, stored.actual_value, stored.unit) == ("0.2%", 0.2, "%")
+
+
+def test_cooling_bls_event_marker_is_unchanged_by_another_events_post(tmp_path: Path) -> None:
+    now = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
+    http = FakeFetcher(
+        {us.BLS_V1_URL: _bls_payload({"CUSR0000SA0": [(2026, 8, "325.0"), (2026, 9, "325.5")]})}
+    )
+    ctx = _context(tmp_path, http, now)
+    yoy = _us_event("CPI (y/y)", datetime(2026, 11, 10, 13, 30, tzinfo=UTC))
+    mm = _us_event("CPI (m/m)", datetime(2026, 11, 11, 8, 0, tzinfo=UTC))
+    ctx.store.upsert_econ_events([yoy, mm])
+    cooling = {"misses": 2, "last": (now - timedelta(minutes=10)).isoformat()}  # 60 min back-off, not yet due
+    ctx.store.kv_set(us.BLS_MISS_KEY.format(event=yoy.id), cooling)
+
+    asyncio.run(us.UsActualsCollector().run(ctx))
+
+    assert len(http.posts) == 1  # the due CPI (m/m) event triggered the only POST
+    assert (
+        ctx.store.kv_get(us.BLS_MISS_KEY.format(event=yoy.id)) == cooling
+    )  # neither count nor timestamp moved
+    due_marker = ctx.store.kv_get(us.BLS_MISS_KEY.format(event=mm.id))
+    assert due_marker is not None and due_marker["misses"] == 1  # the event that was checked is recorded

@@ -419,6 +419,14 @@ class CensusIndicatorsCollector:
         return CollectorResult(items=len(changed), notes=notes)
 
 
+def _release_day(event: EconEvent) -> date:
+    """Official release date of a stored US event. An all-day row is stored at midnight UTC of its release
+    date, so its UTC date is the release date; a timed row is read in New York time."""
+    if event.all_day:
+        return event.scheduled_at.astimezone(UTC).date()
+    return event.scheduled_at.astimezone(NY_TZ).date()
+
+
 def _pending_events(
     ctx: CollectorContext, now: datetime, rules: list[SeriesRule]
 ) -> list[tuple[EconEvent, SeriesRule]]:
@@ -509,18 +517,20 @@ def _build_actuals(
     observations: dict[tuple[str, str], list[tuple[date, float]]],
     refs: dict[tuple[str, str], ProviderRef],
     bls_ok: bool,
+    bls_checked: set[str],
 ) -> tuple[list[EconEvent], list[str], int]:
     """Same-id actual records for pending events whose official value is ready, plus the BLS ids that filled
-    and the number still waiting. A BLS event that stays unresolved after a successful BLS request backs off."""
+    and the number still waiting. Only a BLS event that was due and checked in this run (``bls_checked``) and
+    stays unresolved after a successful BLS request records a miss; cooling events keep their back-off marker."""
     incoming: list[EconEvent] = []
     filled_bls: list[str] = []
     waiting = 0
     for event, rule in pending:
         key = (rule.source, rule.series)
-        release = event.scheduled_at.astimezone(NY_TZ).date()
+        release = _release_day(event)
         result = compute_actual(rule, observations[key], release) if key in observations else None
         if result is None:
-            if rule.source == "bls" and bls_ok:
+            if rule.source == "bls" and bls_ok and event.id in bls_checked:
                 _bls_record_miss(ctx, now, event.id)
             waiting += 1
             continue
@@ -574,14 +584,13 @@ class UsActualsCollector:
         bls_ok = False
 
         bls_pending = [(event, rule) for event, rule in pending if rule.source == "bls"]
+        bls_checked: set[str] = set()
         if bls_pending:
             due = [event for event, _ in bls_pending if _bls_due(ctx, now, event.id)]
             if due:
+                bls_checked = {event.id for event in due}
                 series_ids = sorted({rule.series for _, rule in bls_pending})
-                needed = [
-                    _bls_start_year(rule, event.scheduled_at.astimezone(NY_TZ).date())
-                    for event, rule in bls_pending
-                ]
+                needed = [_bls_start_year(rule, _release_day(event)) for event, rule in bls_pending]
                 start_year = min([now.year - 1, *needed])
                 got, attempted = await self._fetch_bls(ctx, now, series_ids, start_year, notes)
                 if attempted:
@@ -602,7 +611,9 @@ class UsActualsCollector:
         if attempts and not successes:
             raise FetchError(FRED_CSV_URL, None, "every official US actuals source failed")
 
-        incoming, filled_bls, waiting = _build_actuals(ctx, now, pending, observations, refs, bls_ok)
+        incoming, filled_bls, waiting = _build_actuals(
+            ctx, now, pending, observations, refs, bls_ok, bls_checked
+        )
         if waiting:
             notes.append(f"{waiting} mapped US event(s) await the official release")
         if not incoming:
