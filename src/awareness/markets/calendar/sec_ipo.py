@@ -19,7 +19,11 @@ SEC ticker reference are kept with ``fields.listed_issuer=True`` (the event stil
 
 The parsers and the stage rules are pure. The collector walks the business days from the last processed day
 (kv ``sec_ipo.last_day``), capped per run, and keeps each deal's state in kv ``sec_ipo.deal:<cik>``.
-A day with no index file (HTTP 403/404: weekends and holidays are not published) is not a failure.
+
+Weekends and US federal holidays (and their observed days) are skipped without a request. A weekday answered
+403/404 is a refusal or a moved endpoint, not a holiday: the cursor moves over it only when a later day in the
+same run answers 2xx, and a run with no 2xx at all raises so the provider is recorded as failing. Refusals
+are counted by the HTTP HostGuard under the ``sec-daily-index`` scope.
 """
 
 from __future__ import annotations
@@ -27,8 +31,9 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 from awareness.markets.calendar.corp_merge import upsert_merged
@@ -153,6 +158,48 @@ def is_spac_name(company: str) -> bool:
 
 def daily_index_url(day: date) -> str:
     return DAILY_INDEX_URL.format(year=day.year, quarter=(day.month - 1) // 3 + 1, ymd=day.strftime("%Y%m%d"))
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    first = date(year, month, 1)
+    return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    following = date(year + (month == 12), month % 12 + 1, 1)
+    last = following - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+@lru_cache(maxsize=16)
+def _holidays_of_year(year: int) -> frozenset[date]:
+    """US federal holidays of one year, with weekend holidays observed on the adjacent weekday (EDGAR is closed)."""
+    holidays = [
+        date(year, 1, 1),  # New Year's Day
+        _nth_weekday(year, 1, 0, 3),  # Martin Luther King Jr. Day
+        _nth_weekday(year, 2, 0, 3),  # Presidents' Day
+        _last_weekday(year, 5, 0),  # Memorial Day
+        date(year, 6, 19),  # Juneteenth
+        date(year, 7, 4),  # Independence Day
+        _nth_weekday(year, 9, 0, 1),  # Labor Day
+        _nth_weekday(year, 10, 0, 2),  # Columbus Day
+        date(year, 11, 11),  # Veterans Day
+        _nth_weekday(year, 11, 3, 4),  # Thanksgiving
+        date(year, 12, 25),  # Christmas Day
+    ]
+    observed: set[date] = set()
+    for holiday in holidays:
+        observed.add(holiday)
+        if holiday.weekday() == 5:  # Saturday: the Friday before is observed
+            observed.add(holiday - timedelta(days=1))
+        elif holiday.weekday() == 6:  # Sunday: the Monday after is observed
+            observed.add(holiday + timedelta(days=1))
+    return frozenset(observed)
+
+
+def is_sec_holiday(day: date) -> bool:
+    """True when EDGAR publishes no daily index (federal holiday or its observed day). No request is sent."""
+    return any(day in _holidays_of_year(year) for year in (day.year - 1, day.year, day.year + 1))
 
 
 def _split_form_and_company(head: str) -> tuple[str, str] | None:
@@ -372,6 +419,25 @@ def _day_window(start: date, today: date, max_days: int) -> list[date]:
     return [start + timedelta(days=i) for i in range((end - start).days + 1)]
 
 
+def _resolved_through(window: list[date], outcomes: Mapping[date, str]) -> date | None:
+    """The last day up to which every day is settled, so the kv cursor may move there.
+
+    A day is settled when it was skipped (weekend/holiday), answered 2xx, or answered 403/404 while a later day
+    in the same run answered 2xx (the EDGAR index is published on every business day, so the refusal before a
+    2xx is not a file that will appear later). A 403/404 after the last 2xx stays unsettled and is retried.
+    """
+    last_ok = max((day for day, outcome in outcomes.items() if outcome == "ok"), default=None)
+    resolved: date | None = None
+    for day in window:
+        outcome = outcomes.get(day)
+        if outcome is None:  # not reached: an error or today's index is not published yet
+            break
+        if outcome == "nofile" and (last_ok is None or day > last_ok):
+            break
+        resolved = day
+    return resolved
+
+
 def _last_done(store: MarketsStore) -> date | None:
     raw = store.kv_get(LAST_DAY_KEY)
     if not raw:
@@ -406,6 +472,57 @@ def _apply_day(
     return len(changed) + len(closed), skipped
 
 
+@dataclass
+class _Walk:
+    """What one pass over the window's daily indexes did."""
+
+    outcomes: dict[date, str] = field(
+        default_factory=dict
+    )  # per requested day: "ok" (2xx) or "nofile" (403/404)
+    written: int = 0
+    skipped_pricing: int = 0
+    days_with_index: int = 0
+    refused_days: int = 0
+    refused_url: str = ""
+    refused_status: int | None = None
+    error: FetchError | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+async def _walk_window(
+    ctx: CollectorContext,
+    window: list[date],
+    today: date,
+    deals: dict[int, Deal],
+    issuers: Mapping[int, SecIssuer],
+) -> _Walk:
+    """Fetch and apply each business day of the window. Weekends and holidays are skipped without a request."""
+    walk = _Walk()
+    for day in window:
+        if day.weekday() >= 5 or is_sec_holiday(day):
+            walk.outcomes[day] = "skip"  # no index is published: no request, no refusal
+            continue
+        try:
+            result = await ctx.http.get(daily_index_url(day), profile="sec", guard_scope=GUARD_SCOPE)
+        except FetchError as exc:
+            if isinstance(exc, HostCoolingDown) or exc.status not in NO_FILE_STATUSES:
+                walk.error = exc
+                walk.notes.append(f"sec_ipo: {day.isoformat()} index failed: {exc}")
+                break
+            if day == today:
+                break  # not published yet; retried on the next run
+            walk.outcomes[day] = "nofile"
+            walk.refused_days += 1
+            walk.refused_url, walk.refused_status = exc.url, exc.status
+            continue
+        walk.outcomes[day] = "ok"
+        walk.days_with_index += 1
+        n, skipped = _apply_day(ctx.store, deals, issuers, parse_daily_index(result.text), result.fetched_at)
+        walk.written += n
+        walk.skipped_pricing += skipped
+    return walk
+
+
 class SecIpoCollector:
     """SEC daily-index IPO pipeline: filed -> priced / withdrawn / closed, one event per deal."""
 
@@ -428,46 +545,35 @@ class SecIpoCollector:
         window = _day_window(start, today, self.max_days_per_run)
         deals = load_deals(store)
         issuers = cik_to_issuer(load_issuers(ctx.settings.ref_dir))
-        notes: list[str] = []
-        written = skipped_pricing = days_with_index = 0
-        cursor = last_done
-        error: FetchError | None = None
+        walk = await _walk_window(ctx, window, today, deals, issuers)
+        notes: list[str] = list(walk.notes)
 
-        for day in window:
-            if day.weekday() < 5:  # weekends are never published; no request
-                try:
-                    result = await ctx.http.get(daily_index_url(day), profile="sec", guard_scope=GUARD_SCOPE)
-                except FetchError as exc:
-                    if isinstance(exc, HostCoolingDown) or exc.status not in NO_FILE_STATUSES:
-                        error = exc
-                        notes.append(f"sec_ipo: {day.isoformat()} index failed: {exc}")
-                        break
-                    if day == today:
-                        break  # not published yet; retried on the next run
-                else:
-                    days_with_index += 1
-                    n, skipped = _apply_day(
-                        store, deals, issuers, parse_daily_index(result.text), result.fetched_at
-                    )
-                    written += n
-                    skipped_pricing += skipped
-            cursor = day
-            store.kv_set(LAST_DAY_KEY, day.isoformat())
-
-        if error is not None and days_with_index == 0:
-            raise error  # nothing was reachable this run: the scheduler records the provider as failing
+        resolved = _resolved_through(window, walk.outcomes)
+        if resolved is not None:
+            store.kv_set(LAST_DAY_KEY, resolved.isoformat())
+        if walk.error is not None and walk.days_with_index == 0:
+            raise walk.error  # nothing was reachable this run: the scheduler records the provider as failing
+        if walk.days_with_index == 0 and walk.refused_days:
+            # Only 403/404 answers and no 2xx in the whole window: a refused or moved endpoint, not holidays.
+            raise FetchError(
+                walk.refused_url,
+                walk.refused_status,
+                f"no daily index answered 2xx in {walk.refused_days} requested weekdays",
+            )
         stale = expire_stale(deals, today)
         for deal in stale:
             persist_deal(store, deal, issuer=issuers.get(deal.cik), fetched_at=now)
-        written += len(stale)
+        written = walk.written + len(stale)
         if stale:
             notes.append(
                 f"sec_ipo: {len(stale)} pending deals older than {PRICING_LOOKBACK_DAYS} days closed"
             )
-        if skipped_pricing:
-            notes.append(f"sec_ipo: {skipped_pricing} 424B1/424B4 without a tracked S-1/F-1 were skipped")
-        if cursor is not None:
-            notes.append(f"sec_ipo: indexed through {cursor.isoformat()}")
+        if walk.skipped_pricing:
+            notes.append(
+                f"sec_ipo: {walk.skipped_pricing} 424B1/424B4 without a tracked S-1/F-1 were skipped"
+            )
+        if resolved is not None:
+            notes.append(f"sec_ipo: indexed through {resolved.isoformat()}")
         return CollectorResult(items=written, notes=notes)
 
 
