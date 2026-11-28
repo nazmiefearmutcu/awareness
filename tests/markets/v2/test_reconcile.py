@@ -14,7 +14,9 @@ from awareness.markets.calendar.corp_reconcile import (
 from awareness.markets.calendar.econ_merge import MergeState
 from awareness.markets.calendar.econ_reconcile import (
     EconReconcileCollector,
+    core_tokens,
     reconcile_events,
+    superseded_stale_rows,
     surprise_stdevs,
 )
 from awareness.markets.calendar.economic import STATE_KEY
@@ -115,3 +117,18 @@ async def test_corp_reconcile_collector(tmp_path: Path) -> None:
     rows = {e.id: e for e in store.query_corp(TODAY - timedelta(days=30), TODAY + timedelta(days=30))}
     assert set(rows) == {"y", "p"}
     assert rows["p"].status == "unconfirmed"
+
+
+def test_stale_nasdaq_copies_superseded_by_live_rows() -> None:
+    at = NOW + timedelta(days=1)
+    def ev(eid: str, title: str, provider: str, minutes: int = 0) -> EconEvent:
+        return EconEvent(id=eid, country="DE", title=title, scheduled_at=at + timedelta(minutes=minutes),
+                         sources=[ProviderRef(provider=provider, fetched_at=NOW)])
+    rows = [
+        ev("n1", "German Retail Sales (1 of 2)", "nasdaq"),
+        ev("n2", "German Unemployment Change", "nasdaq"),
+        ev("m1", "Retail Sales m/m", "mql5"),
+        ev("n3", "German Retail Sales (2 of 2)", "nasdaq", minutes=600),  # outside the window: kept
+    ]
+    assert core_tokens("German Retail Sales (1 of 2)") == {"retail", "sales"}
+    assert superseded_stale_rows(rows) == ["n1"]

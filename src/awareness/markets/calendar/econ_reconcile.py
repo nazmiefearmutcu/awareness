@@ -16,6 +16,7 @@ No network. Re-running with no change writes nothing.
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
@@ -98,6 +99,50 @@ def reconcile_events(
     return changed
 
 
+STALE_ONLY_PROVIDERS = frozenset({"nasdaq"})  # paused source: its rows froze when it began refusing this client
+LIVE_PROVIDERS = frozenset({"mql5", "forexfactory", "bea", "census", "fed", "ecb", "boe", "boj", "tcmb"})
+SUPERSEDE_WINDOW = timedelta(minutes=90)
+_PART_RE = re.compile(r"\(\s*\d+\s+of\s+\d+\s*\)", re.IGNORECASE)
+_COUNTRY_WORDS = frozenset({
+    "german", "germany", "french", "france", "spanish", "spain", "italian", "italy", "swiss", "switzerland",
+    "japanese", "japan", "chinese", "china", "canadian", "canada", "australian", "australia", "british", "uk",
+    "us", "u.s.", "euro", "eurozone", "zone", "area", "brazilian", "brazil", "mexican", "mexico", "korean", "korea",
+    "indian", "india", "turkish", "turkey", "norwegian", "norway", "swedish", "sweden", "dutch", "zealand", "new",
+    "south", "african", "singapore", "hong", "kong", "nsa", "n.s.a.", "s.a.", "sa", "prelim", "preliminary", "flash",
+    "final", "mom", "yoy", "qoq", "m/m", "y/y", "q/q", "(m/m)", "(y/y)", "(q/q)",
+})
+
+
+def core_tokens(title: str) -> set[str]:
+    """Title tokens without country adjectives, release-part markers and period suffixes."""
+    text = normalize_title(_PART_RE.sub(" ", title))
+    return {t for t in re.split(r"[\s,;:()]+", text) if t and t not in _COUNTRY_WORDS and not t.isdigit() and t != "of"}
+
+
+def superseded_stale_rows(events: Iterable[EconEvent]) -> list[str]:
+    """Ids of rows that only a paused provider (Nasdaq) supplied and that a live provider now covers: same country,
+    within ``SUPERSEDE_WINDOW`` and sharing at least half of their core title tokens. Those frozen copies otherwise
+    show next to the live row (e.g. "German Retail Sales (1 of 2)" beside MQL5's "Retail Sales m/m")."""
+    items = list(events)
+    live = [e for e in items if {s.provider for s in e.sources} & LIVE_PROVIDERS]
+    out: list[str] = []
+    for event in items:
+        providers = {s.provider for s in event.sources}
+        if not providers or not providers <= STALE_ONLY_PROVIDERS:
+            continue
+        mine = core_tokens(event.title)
+        if not mine:
+            continue
+        for other in live:
+            if other.country != event.country or abs(other.scheduled_at - event.scheduled_at) > SUPERSEDE_WINDOW:
+                continue
+            theirs = core_tokens(other.title)
+            if theirs and len(mine & theirs) / min(len(mine), len(theirs)) >= 0.5:
+                out.append(event.id)
+                break
+    return out
+
+
 class EconReconcileCollector:
     """Keeps past releases honest and annotates consensus provenance and surprise size."""
 
@@ -108,13 +153,20 @@ class EconReconcileCollector:
     async def run(self, ctx: CollectorContext) -> CollectorResult:
         now = utc_of(ctx.now())
         recent = ctx.store.query_econ(now - LOOKBACK, now + timedelta(days=14), min_importance=1, limit=50_000)
+        stale_dupes = superseded_stale_rows(recent)
+        if stale_dupes:
+            ctx.store.delete_econ_events(stale_dupes)
+            gone = set(stale_dupes)
+            recent = [e for e in recent if e.id not in gone]
         history = ctx.store.query_econ(now - HISTORY, now, min_importance=1, statuses=["released", "revised"], limit=200_000)
         state = MergeState.from_json(ctx.store.kv_get(STATE_KEY))
         changed = reconcile_events(recent, now=now, state=state, stdevs=surprise_stdevs(history))
         ctx.store.upsert_econ_events(changed)
         unavailable = sum(1 for e in changed if e.status == "actual_unavailable")
         notes = [f"actual_unavailable={unavailable}"] if unavailable else []
-        return CollectorResult(items=len(changed), notes=notes)
+        if stale_dupes:
+            notes.append(f"superseded_stale_rows={len(stale_dupes)}")
+        return CollectorResult(items=len(changed) + len(stale_dupes), notes=notes)
 
 
 __all__ = ["ACTUAL_GRACE", "EconReconcileCollector", "has_values", "reconcile_events", "surprise_stdevs"]
