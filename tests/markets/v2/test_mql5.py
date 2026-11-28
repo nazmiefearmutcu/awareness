@@ -153,11 +153,6 @@ def test_ids_are_stable_and_follow_event_id(page: str) -> None:
     assert event_id("NZ", "Retail Sales q/q", retail.when) in ids_first
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="KNOWN ISSUE: event_id(country, title, UTC date) gives same-day rows one id, so one is dropped. "
-    "Needs an owner decision on the shared id contract (time of day in the id or a stable suffix).",
-)
 def test_same_day_duplicates_are_both_kept(parsed) -> None:  # type: ignore[no-untyped-def]
     rows, _ = parsed
     events = to_econ_events(rows, fetched_at=FETCHED, url=MQL5_URL)

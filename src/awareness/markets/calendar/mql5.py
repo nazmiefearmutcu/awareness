@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -221,11 +222,16 @@ def parse_mql5_rows(html: str) -> tuple[list[Mql5Row], dict[str, int]]:
 
 
 def to_econ_events(rows: list[Mql5Row], *, fetched_at: datetime, url: str) -> list[EconEvent]:
-    """Map parsed rows to ``EconEvent`` records with MQL5 provenance. Duplicate ids keep the first row."""
+    """Map parsed rows to ``EconEvent`` records with MQL5 provenance. Same-day repeats get time-of-day ids."""
     ref = ProviderRef(provider=PROVIDER, url=url, fetched_at=utc_of(fetched_at))
     out: dict[str, EconEvent] = {}
+    # event_id keys on (country, title, UTC date). Two releases of one title on one day (two Lagarde speeches)
+    # would collapse into one, so every member of such a group gets the time of day in its id instead.
+    base_counts = Counter(event_id(r.country, r.title, utc_of(r.when)) for r in rows)
     for row in rows:
         when = utc_of(row.when)
+        base_id = event_id(row.country, row.title, when)
+        row_id = base_id if base_counts[base_id] == 1 else event_id(row.country, f"{row.title} {when:%H:%M}", when)
         table_importance, category = classify(row.title)
         actual_value, actual_unit = parse_value(_numeric_text(row.actual)) if row.actual else (None, None)
         forecast_value, forecast_unit = (
@@ -237,7 +243,7 @@ def to_econ_events(rows: list[Mql5Row], *, fetched_at: datetime, url: str) -> li
         no_values = row.actual is None and row.forecast is None and row.previous is None
         all_day = no_values and when.hour == 0 and when.minute == 0
         event = EconEvent(
-            id=event_id(row.country, row.title, when),
+            id=row_id,
             country=row.country,
             currency=row.currency,
             title=row.title,
