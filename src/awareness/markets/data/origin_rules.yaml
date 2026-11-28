@@ -1,0 +1,184 @@
+# Syndication origin and auto-generated content rules (spec 2026-11-29 section 4.3).
+#
+# All regexes are case-insensitive and are matched with re.search. Single quotes keep backslashes literal.
+#
+# Origins
+#   author          matched against the byline
+#   url_patterns    matched against the full article URL (host and path)
+#   footer          matched against the summary, and against the last 500 characters of the body (syndication
+#                   footers sit at the end; a mention mid-article is a citation, not a syndication marker)
+#   title_carrier   matched against the title, ONLY when the item comes from a carrier host
+#   publisher_ids   the item's own publisher id is the origin (its own host is the origin)
+#   not_when_publisher / not_when_url
+#                   suppress the origin when the item is native to that host (for example Benzinga on benzinga.com)
+#
+# Carriers are hosts that syndicate other outlets' content. A title pattern counts only when the publisher id or the
+# URL host is a carrier.
+#
+# Auto-generated rules
+#   require         conditions that must all hold: no_body (body text empty), no_summary (no substantive summary),
+#                   carrier (item comes from a carrier host)
+#   title / text    matched against the title (`title`) or title plus summary (`text`)
+
+version: 1
+
+carriers:
+  publisher_ids:
+    - globe_and_mail
+    - yahoo_finance
+    - marketwatch
+    - nasdaq
+    - business_insider
+    - msn
+    - forbes
+  url_patterns:
+    - '//([a-z0-9-]+\.)*theglobeandmail\.com/'
+    - '//([a-z0-9-]+\.)*finance\.yahoo\.com/'
+    - '//([a-z0-9-]+\.)*marketwatch\.com/'
+    - '//([a-z0-9-]+\.)*nasdaq\.com/'
+    - '//([a-z0-9-]+\.)*businessinsider\.com/'
+    - '//([a-z0-9-]+\.)*msn\.com/'
+    - '//([a-z0-9-]+\.)*forbes\.com/sites/'
+
+origins:
+  - id: motley_fool
+    publisher_ids: [motley_fool]
+    author:
+      - 'Motley Fool'
+      - '@fool\.com'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*fool\.com/'
+    footer:
+      - 'The Motley Fool has positions in'
+      - '^Key Points'
+    title_carrier:
+      - '^\d+ (Stocks?|Reasons)\b'
+      - '^Stock Market Today, [A-Z][a-z]{2}\. \d'
+      - 'Just Bought'
+      - 'Better Buy'
+      - 'Could Turn \$'
+      - 'Millionaire-Maker'
+
+  - id: zacks
+    author:
+      - 'Zacks Equity Research'
+      - 'Zacks Investment Research'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*zacks\.com/'
+    footer:
+      - 'Zacks Rank'
+    title_carrier:
+      - 'Zacks Analyst Blog'
+
+  - id: simply_wall_st
+    author:
+      - 'Simply Wall St'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*simplywall\.st/'
+    footer:
+      - 'Simply Wall St'
+
+  - id: investorplace
+    publisher_ids: [investorplace]
+    url_patterns:
+      - '//([a-z0-9-]+\.)*investorplace\.com/'
+    footer:
+      - 'InvestorPlace - Stock Market News'
+
+  - id: benzinga
+    not_when_publisher: [benzinga]
+    not_when_url:
+      - '//([a-z0-9-]+\.)*benzinga\.com/'
+    footer:
+      - 'appeared first on Benzinga'
+
+  - id: marketbeat
+    author:
+      - 'MarketBeat'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*marketbeat\.com/'
+    footer:
+      - 'MarketBeat'
+
+  - id: gurufocus
+    url_patterns:
+      - '//([a-z0-9-]+\.)*gurufocus\.com/'
+    footer:
+      - 'GuruFocus'
+
+  - id: 24_7_wall_st
+    url_patterns:
+      - '//([a-z0-9-]+\.)*247wallst\.com/'
+    footer:
+      - '24/7 Wall St\.'
+
+  - id: kiplinger
+    url_patterns:
+      - '//([a-z0-9-]+\.)*kiplinger\.com/'
+    footer:
+      - 'Kiplinger'
+
+  - id: tipranks
+    author:
+      - 'TipRanks'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*tipranks\.com/'
+    footer:
+      - 'TipRanks'
+
+  - id: investorsobserver
+    footer:
+      - 'InvestorsObserver'
+
+  - id: insidermonkey
+    author:
+      - 'Insider Monkey'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*insidermonkey\.com/'
+    footer:
+      - 'Insider Monkey'
+
+  - id: seeking_alpha
+    not_when_publisher: [seeking_alpha]
+    not_when_url:
+      - '//([a-z0-9-]+\.)*seekingalpha\.com/'
+    footer:
+      - 'Seeking Alpha Premium'
+      - 'originally (published|appeared) (on|at) Seeking Alpha'
+
+auto_generated:
+  - id: mw_outperforms
+    title: 'stock (outperforms|underperforms) (competitors|the market|market)\b.{0,30}trading day'
+    require: []
+
+  - id: mw_shares_move
+    title: 'shares? (rise|fall|climb|drop)s?\b.*\b(on|in)\b.*trading (day|session)'
+    require: [no_body]
+
+  - id: stock_price_today
+    title: 'stock price today'
+    require: []
+
+  - id: price_prediction
+    title: 'price prediction'
+    require: []
+
+  - id: pct_move_blurb
+    title: '(rises|falls) [0-9.]+% (to|at) \$'
+    require: [no_body]
+
+  - id: live_blog_shell
+    title: '^Stock Market Today[:,]'
+    require: [no_body, no_summary]
+
+  - id: earnings_blurb
+    title: '\([A-Z][A-Z.\-]{0,9}\)\s+Q[1-4]\s+(EPS|Earnings)\b.*\b(Beat|Miss|Top|Lag)'
+    require: [no_body, carrier]
+
+  - id: tr_borsa_first_half
+    text: "Borsa .{1,2}stanbul['’]da günün ilk yarısında"
+    require: [no_body]
+
+  - id: tr_bist100_daily
+    text: 'BIST 100 endeksi günü .*\bpuan'
+    require: [no_body]
