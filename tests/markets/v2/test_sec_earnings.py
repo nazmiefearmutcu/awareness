@@ -576,3 +576,166 @@ def test_an_eps_row_is_attached_to_one_release_only() -> None:
     early, release = events
     assert early.date == date(2026, 1, 2) and "eps_actual" not in early.fields
     assert release.date == date(2026, 1, 28) and release.fields["eps_actual"] == 0.24
+
+
+def test_same_day_8k_and_amendment_keep_the_original_and_its_eps() -> None:
+    subs = _submissions(
+        [
+            _filing("8-K", "2026-05-05", "2026-05-05T20:05:00.000Z", "2.02", "0000000001-26-000010"),
+            _filing("8-K/A", "2026-05-05", "2026-05-05T21:05:00.000Z", "2.02", "0000000001-26-000011"),
+        ]
+    )
+    q1 = _quarter("2026-01-01", "2026-03-31", "2026-05-05", 1.25, 2026, "Q1", "a")
+    events = build_earnings_events(
+        "TEST", 1, subs, parse_eps_concept(_concept([q1])), fetched_at=NOW, since=date(2026, 1, 1)
+    )
+    assert len(events) == 1
+    kept = events[0]
+    assert kept.fields["sec_accession"] == "0000000001-26-000010"
+    assert kept.fields["eps_actual"] == 1.25
+    assert kept.fields["fiscal_period"] == "2026Q1"
+
+
+def test_eps_is_matched_to_the_latest_release_day_when_two_days_fit() -> None:
+    subs = _submissions(
+        [
+            _filing("8-K", "2026-04-30", "2026-04-30T20:05:00.000Z", "2.02", "0000000001-26-000012"),
+            _filing("8-K", "2026-05-05", "2026-05-05T20:05:00.000Z", "2.02", "0000000001-26-000013"),
+        ]
+    )
+    q1 = _quarter("2026-01-01", "2026-03-31", "2026-05-06", 1.25, 2026, "Q1", "a")
+    events = build_earnings_events(
+        "TEST", 1, subs, parse_eps_concept(_concept([q1])), fetched_at=NOW, since=date(2026, 1, 1)
+    )
+    assert [e.date for e in events] == [date(2026, 4, 30), date(2026, 5, 5)]
+    assert "eps_actual" not in events[0].fields
+    assert events[1].fields["eps_actual"] == 1.25
+
+
+@pytest.mark.parametrize(
+    "bad_row",
+    [
+        "not a dict",
+        None,
+        42,
+        {
+            "start": "2026-01-01",
+            "end": "2026-03-31",
+            "filed": "2026-05-01",
+            "val": None,
+            "fy": 2026,
+            "fp": "Q1",
+        },
+        {
+            "start": "2026-01-01",
+            "end": "2026-03-31",
+            "filed": "2026-05-01",
+            "val": True,
+            "fy": 2026,
+            "fp": "Q1",
+        },
+        {
+            "start": "2026-01-01",
+            "end": "2026-03-31",
+            "filed": "2026-05-01",
+            "val": "1.25",
+            "fy": 2026,
+            "fp": "Q1",
+        },
+        {"start": "", "end": "2026-03-31", "filed": "2026-05-01", "val": 1.25, "fy": 2026, "fp": "Q1"},
+        {
+            "start": "2026-01-01",
+            "end": "not-a-date",
+            "filed": "2026-05-01",
+            "val": 1.25,
+            "fy": 2026,
+            "fp": "Q1",
+        },
+        {"start": "2026-01-01", "end": "2026-03-31", "filed": None, "val": 1.25, "fy": 2026, "fp": "Q1"},
+        {
+            "start": "2026-03-31",
+            "end": "2026-01-01",
+            "filed": "2026-05-01",
+            "val": 1.25,
+            "fy": 2026,
+            "fp": "Q1",
+        },
+        {"start": "2026-01-01", "end": "2026-03-31", "filed": "2026-05-01", "val": float("nan"), "fy": 2026},
+    ],
+)
+def test_parse_eps_concept_skips_malformed_rows(bad_row: Any) -> None:
+    good = _quarter("2026-04-01", "2026-06-30", "2026-08-01", 2.0, 2026, "Q2", "g")
+    rows = parse_eps_concept({"units": {"USD/shares": [bad_row, good]}})
+    assert [r["val"] for r in rows] == [2.0]
+
+
+@pytest.mark.parametrize(
+    "units",
+    [None, "USD/shares", [], {"USD": []}, {"USD/shares": "2.0"}, {"USD/shares": None}],
+)
+def test_parse_eps_concept_handles_missing_or_non_list_units(units: Any) -> None:
+    assert parse_eps_concept({"units": units} if units is not None else {}) == []
+    assert parse_eps_concept({"units": {"USD/shares": units}} if isinstance(units, str) else {}) == []
+
+
+def test_parse_eps_concept_rejects_non_dict_payload() -> None:
+    assert parse_eps_concept([]) == []  # type: ignore[arg-type]
+    assert parse_eps_concept({"units": {"USD/shares": "rows"}}) == []
+
+
+def test_parse_eps_concept_bad_fy_or_fp_leaves_row_unlabelled() -> None:
+    row = {
+        "start": "2026-04-01",
+        "end": "2026-06-30",
+        "filed": "2026-08-01",
+        "val": 2.0,
+        "fy": "2026",
+        "fp": None,
+    }
+    rows = parse_eps_concept(_concept([row]))
+    assert len(rows) == 1 and rows[0]["fiscal_period"] is None
+
+
+@pytest.mark.parametrize(
+    ("form", "filed", "accepted", "items", "accession"),
+    [
+        ("8-K", "", "2026-05-05T20:05:00.000Z", "2.02", "0000000001-26-000030"),  # blank filingDate
+        ("8-K", "not-a-date", "2026-05-05T20:05:00.000Z", "2.02", "0000000001-26-000031"),
+        ("8-K", "2026-05-05", "2026-05-05T20:05:00.000Z", "2.02", ""),  # blank accessionNumber
+        ("8-K", "2026-05-05", "garbage", "2.02", "0000000001-26-000032"),
+        (None, "2026-05-05", "2026-05-05T20:05:00.000Z", "2.02", "0000000001-26-000033"),
+        ("8-K", "2026-05-05", "2026-05-05T20:05:00.000Z", None, "0000000001-26-000034"),
+    ],
+)
+def test_submissions_with_blank_or_invalid_fields_yield_no_events(
+    form: Any, filed: str, accepted: str, items: Any, accession: str
+) -> None:
+    subs = _submissions([_filing(form, filed, accepted, items, accession)])
+    assert reported_dates(subs, since=date(2026, 1, 1)) == []
+    assert build_earnings_events("TEST", 1, subs, [], fetched_at=NOW, since=date(2026, 1, 1)) == []
+
+
+def test_short_parallel_arrays_do_not_crash_and_keep_complete_rows() -> None:
+    subs = {
+        "name": "Short Co",
+        "filings": {
+            "recent": {
+                "form": ["8-K", "8-K"],
+                "filingDate": ["2026-05-05"],  # second row has no filingDate
+                "acceptanceDateTime": ["2026-05-05T20:05:00.000Z"],
+                "items": ["2.02", "2.02"],
+                "accessionNumber": ["0000000001-26-000040", "0000000001-26-000041"],
+                "primaryDocument": [],
+            }
+        },
+    }
+    found = reported_dates(subs, since=date(2026, 1, 1))
+    assert found == [(date(2026, 5, 5), datetime(2026, 5, 5, 20, 5, tzinfo=UTC), "0000000001-26-000040")]
+    events = build_earnings_events("SHORT", 1, subs, [], fetched_at=NOW, since=date(2026, 1, 1))
+    assert len(events) == 1 and events[0].fields["sec_url"].endswith("/")
+
+
+@pytest.mark.parametrize("submissions", [None, [], "text", {"filings": None}, {"filings": {"recent": []}}])
+def test_malformed_submissions_produce_nothing(submissions: Any) -> None:
+    assert reported_dates(submissions, since=date(2026, 1, 1)) == []
+    assert build_earnings_events("TEST", 1, submissions, [], fetched_at=NOW, since=date(2026, 1, 1)) == []

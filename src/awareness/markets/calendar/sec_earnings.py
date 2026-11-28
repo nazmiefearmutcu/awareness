@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -94,7 +95,7 @@ def _day(value: object) -> date | None:
 
 
 def _number(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         return None
     return float(value)
 
@@ -259,16 +260,16 @@ def parse_eps_concept(payload: dict) -> list[dict]:
     return sorted(out, key=lambda r: (r["end"], r["derived"]))
 
 
-def _match_eps(filed: date, rows: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
-    """The quarter an 8-K announces: first filed 0..45 days after it and ending before it, latest end wins."""
+def _match_eps(filed: date, rows: Sequence[tuple[int, dict[str, Any]]]) -> int | None:
+    """Index of the quarter an 8-K announces: first filed 0..45 days after it and ending before it, latest end wins."""
     candidates = [
-        r
-        for r in rows
+        (index, r)
+        for index, r in rows
         if filed <= r["filed"] <= filed + timedelta(days=FILING_WINDOW_DAYS) and r["end"] < filed
     ]
     if not candidates:
         return None
-    return max(candidates, key=lambda r: (r["end"], not r["derived"]))
+    return max(candidates, key=lambda c: (c[1]["end"], not c[1]["derived"]))[0]
 
 
 def time_of_day(accepted: datetime) -> str:
@@ -299,18 +300,26 @@ def build_earnings_events(
     name = submissions.get("name") if isinstance(submissions, dict) else None
     company = name.strip() if isinstance(name, str) and name.strip() else symbol
     filings = _reported_filings(submissions, since=since)
-    # Latest release first: a period's EPS row belongs to at most one 8-K, the last one that can carry it.
+    # One event per filing date. An 8-K and its amendment on the same day are one release: the kept
+    # filing is the earliest acceptance, and the day's EPS match is attached to it whichever form carried it.
+    kept: dict[date, _Filing] = {}
+    for filing in filings:  # oldest acceptance first, so setdefault keeps the earliest
+        kept.setdefault(filing.filed, filing)
+    # Latest release day first: a period's EPS row belongs to at most one release, the last one that can carry it.
     # A preliminary 2.02 release weeks before the 10-Q must not also receive that quarter's EPS.
-    matches: dict[int, dict[str, Any] | None] = {}
+    matches: dict[date, dict[str, Any] | None] = {}
     used: set[int] = set()
-    for index in sorted(range(len(filings)), key=lambda i: filings[i].accepted, reverse=True):
-        available = [r for i, r in enumerate(eps_rows) if i not in used]
-        match = _match_eps(filings[index].filed, available)
-        matches[index] = match
-        if match is not None:
-            used.add(eps_rows.index(match))
+    for filed in sorted(kept, reverse=True):
+        available = [(i, r) for i, r in enumerate(eps_rows) if i not in used]
+        index = _match_eps(filed, available)
+        if index is None:
+            matches[filed] = None
+        else:
+            used.add(index)
+            matches[filed] = eps_rows[index]
     events: dict[str, CorpEvent] = {}
-    for index, filing in enumerate(filings):
+    for filed in sorted(kept):
+        filing = kept[filed]
         sec_url = _sec_url(cik, filing)
         fields: dict[str, Any] = {
             "sec_accession": filing.accession,
@@ -318,15 +327,13 @@ def build_earnings_events(
             "reported_at": filing.accepted.isoformat(),
             "form": filing.form,
         }
-        match = matches[index]
+        match = matches[filed]
         if match is not None:
             fields["eps_actual"] = match["val"]
             fields["fiscal_period"] = match["fiscal_period"]
             fields["period_end"] = match["end"].isoformat()
             fields["eps_actual_derived"] = match["derived"]
         event_id = corp_event_id("earnings", symbol, filing.filed)
-        if event_id in events:
-            continue  # an 8-K and its amendment on the same day are one event
         events[event_id] = CorpEvent(
             id=event_id,
             type="earnings",
