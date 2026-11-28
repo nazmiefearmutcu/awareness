@@ -15,7 +15,7 @@ from the EDGAR daily index (``daily-index/<YYYY>/QTR<q>/form.<YYYYMMDD>.idx``). 
 
 Exclusions: names containing ``Trust``, ``Fund`` or ``ETF`` are dropped. SPACs (names ending in
 ``Acquisition Corp`` / ``Acquisition Corporation``) are kept with ``fields.spac=True``. Issuers present in the
-SEC ticker reference are already public (follow-on / resale registrations) and get no ``ipo`` event.
+SEC ticker reference are flagged ``fields.listed_issuer=True`` (filed-stage ones are hidden by default by the API).
 
 The parsers and the stage rules are pure. The collector walks the business days from the last processed day
 (kv ``sec_ipo.last_day``), capped per run, and keeps each deal's state in kv ``sec_ipo.deal:<cik>``.
@@ -76,7 +76,10 @@ _FORM_ORDER = {
     **dict.fromkeys(WITHDRAWAL_FORMS, 3),
 }
 
-_EXCLUDED_NAME_RE = re.compile(r"\b(Trust|Fund|ETF)\b", re.IGNORECASE)
+# Trusts, funds, ETFs and insurance-product registrants (annuity S-1s seen in the smoke run) are not IPO issuers.
+_EXCLUDED_NAME_RE = re.compile(
+    r"\b(Trust|Fund|ETF|Life Insurance|Insurance Company|Annuity|Annuities|Separate Account)\b", re.IGNORECASE
+)
 _SPAC_NAME_RE = re.compile(r"Acquisition Corp(oration)?\.?$", re.IGNORECASE)
 # The form column is padded to a fixed width, so the form ends at the first gap of two or more spaces. A single
 # space inside the form token (``RW WD``) is part of the form, so ``RW WD`` and ``RW  WD Partners`` differ.
@@ -148,7 +151,7 @@ class Deal:
 
 
 def is_excluded_name(company: str) -> bool:
-    """Trusts, funds and ETFs are not operating issuers."""
+    """Trusts, funds, ETFs and insurance-product registrants (annuity S-1s) are not IPO issuers."""
     return bool(_EXCLUDED_NAME_RE.search(company))
 
 
@@ -387,13 +390,10 @@ def _write_event(store: MarketsStore, event: CorpEvent) -> None:
 def persist_deal(store: MarketsStore, deal: Deal, *, issuer: SecIssuer | None, fetched_at: datetime) -> None:
     """Write the deal's event (same id = same deal) and save its kv state.
 
-    An issuer already in the SEC ticker reference is publicly traded: its S-1/F-1 is a follow-on, resale or
-    insurance-product registration, not an IPO, so no ``ipo`` event is written (and a stale one is removed).
+    An issuer present in the SEC ticker reference is flagged ``listed_issuer``: a filed-stage registration from an
+    already-listed company is usually a follow-on or resale, and the API hides those by default; a deal that has
+    priced stays visible (a fresh IPO enters the ticker reference once it lists).
     """
-    if issuer is not None:
-        store.delete_corp_events([deal.event_id])
-        store.kv_set(f"{DEAL_KEY_PREFIX}{deal.cik}", deal.to_dict())
-        return
     event = deal_event(
         deal,
         symbol=issuer.ticker if issuer is not None else None,

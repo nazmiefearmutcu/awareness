@@ -194,17 +194,49 @@ def _story_brief(store: MarketsStore, story_id: str | None, registry: PublisherR
                 "url": i.url,
                 "published_at": i.published_at.isoformat(),
                 "quality_label": i.quality_label,
+                "substance": i.substance,
+                "summary": i.summary if i.substance in ("full", "summary") else None,
             }
             for i in items
         ],
+        "sources": story.sources,
     }
 
 
-def _news_dict(item: NewsItem, story_sizes: dict[str, int] | None = None) -> dict[str, Any]:
+def _news_dict(
+    item: NewsItem,
+    story_sizes: dict[str, int] | None = None,
+    stand_in: dict[str, NewsItem] | None = None,
+) -> dict[str, Any]:
+    """Wire shape of one item. ``display_summary`` is what a terminal should show under the headline: the item's
+    own summary, or — for a headline-only item corroborated in its story — the summary of the member with substance,
+    named in ``display_summary_publisher`` (``summary_source: "corroborating"``)."""
     data = item.public_dict()
     if story_sizes is not None and item.story_id:
         data["story_size"] = story_sizes.get(item.story_id, 1)
+    data["display_summary"] = item.summary if item.substance in ("full", "summary") else None
+    data["display_summary_publisher"] = item.publisher_name if data["display_summary"] else None
+    other = (stand_in or {}).get(item.story_id or "")
+    if data["display_summary"] is None and other is not None and other.id != item.id:
+        data["display_summary"] = other.summary or other.excerpt
+        data["display_summary_publisher"] = other.publisher_name
+        data["display_summary_url"] = other.url
+        data["summary_source"] = "corroborating"
     return data
+
+
+def _stand_ins(store: MarketsStore, items: Sequence[NewsItem]) -> dict[str, NewsItem]:
+    """For stories with a headline-only member: the member with the most substance (its summary stands in)."""
+    out: dict[str, NewsItem] = {}
+    for sid in {i.story_id for i in items if i.story_id and i.substance == "headline"}:
+        story = store.get_story(sid)
+        if story is None:
+            continue
+        members = [m for m in store.get_news_many(story.item_ids) if m.substance in ("full", "summary")
+                   and m.quality_label != "rejected"]
+        if members:
+            out[sid] = min(members, key=lambda m: (0 if m.substance == "full" else 1, m.publisher_tier))
+    return out
 
 
 def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> APIRouter:  # noqa: PLR0915
@@ -263,8 +295,9 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         notes = []
         if not items:
             notes.append("no news matched the filters" + (" (quality floor: " + min_quality + ")" if min_quality else ""))
+        stand_in = _stand_ins(store, items)
         return api.envelope(
-            [_news_dict(i, sizes) for i in items],
+            [_news_dict(i, sizes, stand_in) for i in items],
             providers=NEWS_PROVIDERS,
             filters={
                 "symbols": query.symbols, "countries": query.countries, "topics": query.topics,
@@ -465,6 +498,7 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         types: str | None = None,
         symbols: str | None = None,
         limit: int = Query(default=2000, ge=1, le=5000),
+        include_listed: bool = False,
     ) -> dict[str, Any]:
         today = api.now().date()
         start = _parse_day(from_, today)
@@ -473,8 +507,19 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             raise HTTPException(status_code=422, detail="'to' is before 'from'")
         wanted_types = _csv(types) or ["earnings", "dividend", "split", "ipo"]
         events = api.get_store().query_corp(start, end, types=wanted_types, symbols=_csv(symbols, upper=True), limit=limit)
+        hidden = 0
+        if not include_listed:
+            # A filed-stage S-1/F-1 from a company that already trades is a follow-on/resale, not an IPO.
+            kept = [e for e in events if not (e.type == "ipo" and e.fields.get("listed_issuer") and e.status == "filed")]
+            hidden = len(events) - len(kept)
+            events = kept
         providers = list(CORP_PROVIDERS) + ([*FILING_PROVIDERS, KAP_PROVIDER] if "filing" in wanted_types else [])
         notes = [] if events else ["no corporate events matched the filters"]
+        if hidden:
+            notes.append(f"{hidden} filed registration(s) from already-listed issuers hidden (include_listed=true shows them)")
+        stale = sum(1 for e in events if e.fields.get("stale"))
+        if stale:
+            notes.append(f"{stale} upcoming event(s) come only from sources not refreshed for 7+ days (fields.stale)")
         return api.envelope(
             [e.model_dump(mode="json") for e in events],
             providers=providers,

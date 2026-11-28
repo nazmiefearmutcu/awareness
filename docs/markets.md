@@ -82,3 +82,47 @@ configuration (publishers, taxonomy, entities, importance rules, curated central
 ```bash
 pytest tests/markets -q          # unit + contract + real-component integration (recorded payloads, no network)
 ```
+
+## v2 (2026-11-29) — trade-grade data
+
+Design: [`superpowers/specs/2026-11-29-markets-v2-design.md`](superpowers/specs/2026-11-29-markets-v2-design.md).
+Source policy: honest client only (our own User-Agent, robots.txt, polite pacing); no TLS impersonation, no spoofed
+`Origin`/`Referer`, no captcha or bot-wall workarounds. A host that refuses (3 consecutive 401/403, or 429 past the
+retry budget) cools down (`http.blocked:<host>` in kv, listed in `/status`) and is never worked around. Nasdaq
+refuses this client and stays paused.
+
+**News.** Every item carries `substance` (`full` body ≥ 120 words, `summary` ≥ 120 real characters, or `headline`),
+`summary_source` (`feed`, `meta` article-page description, `lead` first sentences of the body, `corroborating`),
+`relevance` (learned: class, market, promo, offtopic — multilingual-e5-small + a softmax head trained on labelled
+headlines), `origin_publisher` (syndicated Motley Fool / Zacks / … copies), `resolved_from` (decoded Google News
+redirect). Headline-only items are `low` unless a tier 1–2 item is corroborated by a member with substance, whose
+summary the API returns as `display_summary` (+ `display_summary_publisher`). Premium needs depth, learned market
+relevance ≥ 0.6 and tier ≤ 2 or corroboration ≥ 3. Same-publisher re-posts within 48 h are rejected as duplicates;
+stories cluster lexically and semantically (cross-language) and expose `sources[]`.
+
+**Economic calendar.** MQL5 (actual/forecast/previous, ~25 countries), ForexFactory, official schedules (BEA,
+Census, central banks), official actuals (BLS API, FRED CSV) and Kalshi market-implied expectations
+(`market_implied`). `econ.reconcile` turns numeric releases with no actual 48 h after release into
+`actual_unavailable`, sets `consensus_source` and `surprise_z`. Observances are category `holiday` and excluded by
+default; rows carry `is_past`.
+
+**Corporate calendar.** Zacks (daily US earnings with EPS estimate / reported EPS / surprise), Yahoo quoteSummary
+(when it answers the honest client), SEC (8-K item 2.02 → `reported` with acceptance time, XBRL diluted EPS),
+SEC daily index IPO pipeline (S-1/F-1 filed, 424B1/424B4 priced, RW withdrawn; already-listed issuers' filed
+registrations hidden unless `include_listed=true`), optional Alpha Vantage / Finnhub keys. `corp.reconcile` merges
+±3-day multi-provider earnings (`date_conflict`), settles past events to `reported`/`unconfirmed`, flags `stale`
+upcoming rows.
+
+**Sentiment.** `/sentiment/regime` (explainable 0–100 risk-appetite index from CNN F&G, VIX/VIX3M, CBOE put/call,
+SKEW, VVIX, HY OAS, NFCI, STLFSI; crypto positioning per coin), `/sentiment/positioning` (CFTC COT, CBOE put/call,
+FINRA short volume, Binance/Bybit/Deribit derivatives), `/sentiment/symbol/{symbol}` (news tone, social, short
+volume, insider Form 4, positioning, attention, transparent composite), `/sentiment/social` per-symbol polarity
+(`symbols[]`). `THYAO` ≡ `THYAO.IS`, `BRK.B` ≡ `BRK-B`, `BTCUSDT` ≡ `BTC` everywhere.
+
+**Other endpoints.** `/status` (dataset freshness verdicts + cooling hosts), `/calendar/expectations` (Kalshi),
+`/earnings/history/{symbol}` (SEC 8-K 2.02 + EPS, Zacks/Yahoo history, KAP financial reports for `.IS`).
+
+**Optional keys** (`AW_MARKETS_*`): `ALPHAVANTAGE_API_KEY`, `FINNHUB_API_KEY`, `FRED_API_KEY`, `BLS_API_KEY`.
+ML: `EMBED_MODEL` (default `intfloat/multilingual-e5-small`), `ML_ENABLED`.
+
+**Acceptance.** `python scripts/acceptance_live.py` checks the live service against the spec §8 thresholds.
