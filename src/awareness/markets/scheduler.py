@@ -256,6 +256,7 @@ V2_FACTORIES: list[tuple[str, str]] = [
     ("awareness.markets.calendar.sec_earnings", "SecEarningsCollector"),
     ("awareness.markets.calendar.keyed", "AlphaVantageCalendarCollector"),
     ("awareness.markets.calendar.keyed", "FinnhubCalendarCollector"),
+    ("awareness.markets.calendar.sec_ipo", "SecIpoCollector"),
     ("awareness.markets.calendar.corp_reconcile", "CorpReconcileCollector"),
     # sentiment v2
     ("awareness.markets.sentiment.options", "CboeOptionsCollector"),
@@ -263,8 +264,10 @@ V2_FACTORIES: list[tuple[str, str]] = [
     ("awareness.markets.sentiment.positioning", "CftcCotCollector"),
     ("awareness.markets.sentiment.positioning", "FinraShortVolumeCollector"),
     ("awareness.markets.sentiment.crypto_derivs", "CryptoDerivativesCollector"),
-    ("awareness.markets.sentiment.social", "StockTwitsCollector"),
+    # StockTwitsCollector is not scheduled: StockTwits answers the honest client with a Cloudflare challenge
+    # (verified 2026-11-29); it stays in the code for when that changes, and is never worked around.
     ("awareness.markets.sentiment.social", "TradestieCollector"),
+    ("awareness.markets.sentiment.social", "WikipediaAttentionCollector"),
     ("awareness.markets.sentiment.insider", "InsiderForm4Collector"),
 ]
 
