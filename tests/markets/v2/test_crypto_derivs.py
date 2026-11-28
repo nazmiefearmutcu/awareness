@@ -12,7 +12,7 @@ import pytest
 
 from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
-from awareness.markets.http import FetchError, FetchResult
+from awareness.markets.http import FetchError, FetchResult, HostCoolingDown
 from awareness.markets.sentiment.crypto_derivs import (
     BINANCE_BASE,
     BYBIT_BASE,
@@ -438,3 +438,48 @@ async def test_refused_venue_is_skipped_for_every_base_in_the_run(tmp_path: Path
     assert len(binance_calls) == 1  # one probe for the whole run, not one per base
     assert sum("venue unavailable" in n for n in result.notes) == 1
     assert store.latest_indicator("deriv.funding:BTC.bybit") is not None
+
+
+async def test_binance_403_is_venue_unavailable_and_other_venues_continue(tmp_path: Path) -> None:
+    routes = dict(BTC_ROUTES)
+    for key in list(routes):
+        if key.startswith(BINANCE_BASE):
+            routes[key] = FetchError(key, 403, "forbidden")
+    fetcher = FakeFetcher(routes)
+    ctx, store = _context(tmp_path, fetcher, ["BTC"])
+    result = await CryptoDerivativesCollector().run(ctx)
+
+    binance_calls = [c for c in fetcher.calls if c.startswith(BINANCE_BASE)]
+    assert len(binance_calls) == 1  # the refused venue is not probed further in this run
+    assert any("binance BTC premiumIndex" in n and "venue unavailable" in n for n in result.notes)
+    assert store.latest_indicator("deriv.funding:BTC.binance") is None
+    assert store.latest_indicator("deriv.funding:BTC.bybit") is not None
+    assert store.latest_indicator("deriv.oi:BTC.bybit") is not None
+    assert store.latest_indicator("deriv.pc_oi:BTC.deribit") is not None
+    assert store.latest_indicator("deriv.dvol:BTC.deribit") is not None
+
+
+class _CoolingFetcher(FakeFetcher):
+    """Raises the real HostCoolingDown type for every Binance URL, as HostGuard does after repeated refusals."""
+
+    async def get(self, url: str, **kwargs: Any) -> FetchResult:
+        if url.startswith(BINANCE_BASE):
+            self.calls.append(url)
+            raise HostCoolingDown(
+                url, "fapi.binance.com", datetime(2026, 11, 29, 16, 42, 17, tzinfo=UTC), "refused"
+            )
+        return await super().get(url, **kwargs)
+
+
+async def test_binance_host_cooldown_is_venue_unavailable_and_other_venues_continue(tmp_path: Path) -> None:
+    fetcher = _CoolingFetcher(BTC_ROUTES)
+    ctx, store = _context(tmp_path, fetcher, ["BTC"])
+    result = await CryptoDerivativesCollector().run(ctx)
+
+    binance_calls = [c for c in fetcher.calls if c.startswith(BINANCE_BASE)]
+    assert len(binance_calls) == 1  # one probe, then the cooldown skips the rest
+    assert any("binance BTC premiumIndex" in n and "venue unavailable" in n for n in result.notes)
+    assert store.latest_indicator("deriv.funding:BTC.binance") is None
+    assert store.latest_indicator("deriv.funding:BTC.bybit") is not None
+    assert store.latest_indicator("deriv.pc_oi:BTC.deribit") is not None
+    assert store.latest_indicator("deriv.dvol:BTC.deribit") is not None
