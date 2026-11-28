@@ -15,6 +15,12 @@ from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import Any, Literal
 
+from awareness.markets.calendar.nasdaq_block import (
+    NasdaqBlocked,
+    check_not_blocked,
+    is_access_denied,
+    mark_blocked,
+)
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError, FetchResult
 from awareness.markets.models import CorpEvent, ProviderRef, stable_id
@@ -297,11 +303,15 @@ async def _run_jobs(ctx: CollectorContext, jobs: Sequence[tuple[str, ParseFn]], 
     """Fetch and parse every job. Single failures are tolerated; all failing raises."""
     events: list[CorpEvent] = []
     errors: list[str] = []
+    check_not_blocked(ctx.store, ctx.now())
     for url, parse in jobs:
         try:
             result = await ctx.http.get(url, profile="browser")
             events.extend(parse(result))
         except (FetchError, ValueError) as exc:  # ValueError also covers JSON decode errors
+            if is_access_denied(exc):
+                until = mark_blocked(ctx.store, ctx.now())
+                raise NasdaqBlocked(f"api.nasdaq.com refused {url} (403); paused until {until.isoformat()}") from exc
             errors.append(f"{url}: {exc}")
             log.warning("corp.nasdaq request failed: %s", exc)
     if jobs and len(errors) == len(jobs):

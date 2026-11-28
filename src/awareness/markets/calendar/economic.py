@@ -34,6 +34,12 @@ from awareness.markets.calendar.econ_merge import (
     merge_econ_events,
 )
 from awareness.markets.calendar.econ_variants import VariantRow, variant_suffixes
+from awareness.markets.calendar.nasdaq_block import (
+    NasdaqBlocked,
+    check_not_blocked,
+    is_access_denied,
+    mark_blocked,
+)
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError
 from awareness.markets.models import EconEvent, ProviderRef
@@ -346,6 +352,7 @@ class NasdaqEconCollector:
         days = [start_day + timedelta(days=i) for i in range((end_day - start_day).days + 1)]
         incoming: list[EconEvent] = []
         failed: list[date] = []
+        check_not_blocked(ctx.store, now)
         for day in days:
             try:
                 # Nasdaq's ``date`` query parameter is one day AHEAD of the events it returns
@@ -354,6 +361,9 @@ class NasdaqEconCollector:
                 response = await ctx.http.get(nasdaq_url(day + timedelta(days=NASDAQ_DATE_SHIFT_DAYS)), profile="browser")
                 incoming.extend(parse_nasdaq_econ(response.json(), day=day, fetched_at=response.fetched_at))
             except (FetchError, ValueError) as exc:
+                if is_access_denied(exc):
+                    until = mark_blocked(ctx.store, now)
+                    raise NasdaqBlocked(f"api.nasdaq.com refused the econ calendar (403); paused until {until.isoformat()}") from exc
                 failed.append(day)
                 ctx.log.warning("nasdaq econ %s failed: %s", day.isoformat(), exc)
         if len(failed) == len(days):
