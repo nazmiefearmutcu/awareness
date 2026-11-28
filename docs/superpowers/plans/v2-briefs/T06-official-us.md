@@ -36,9 +36,12 @@ filler that writes official values for released US events that still lack an act
   A191RL1Q225SBEA, level, %), Industrial Production m/m (FRED INDPRO, pct_change), Housing Starts (FRED HOUST,
   level, scale 0.001, suffix M, decimals 3), JOLTS Job Openings (FRED JTSJOL, level, scale 0.001, suffix M).
   Verify every series id with a real request before committing (report the check).
-- BLS: `POST https://api.bls.gov/publicAPI/v1/timeseries/data/` JSON `{"seriesid": [...], "startyear": "<y-1>",
+- BLS: `POST https://api.bls.gov/publicAPI/v1/timeseries/data/` JSON `{"seriesid": [...], "startyear": "<min(y-1, first year the pending events need)>",
   "endyear": "<y>"}` (keyless v1: max 25 series and 25 requests/day → ONE request per run, all needed BLS series
-  together; daily budget tracked in kv `bls.requests:<YYYY-MM-DD>`, stop at 20). With `settings.bls_api_key` use
+  together; daily budget tracked in kv `bls.requests:<YYYY-MM-DD>`, stop at 20). `startyear` must reach the comparison base of every pending yoy rule (a January release of CPI (y/y)
+  needs December two years back). The POST is sent only while some BLS-mapped event is due: an event whose value was not
+  found backs off per event (kv `bls.miss:<event id>`, 30 min doubling, capped at 4 h), so a permanently refused event
+  cannot spend the daily budget. With `settings.bls_api_key` use
   `https://api.bls.gov/publicAPI/v2/timeseries/data/` and add `"registrationkey"` (budget 450/day). Use
   `ctx.http.post_json(..., profile="bot")`. BLS `period` "M10" = October; "M13" annual average is ignored.
 - FRED: keyless CSV `https://fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES>&cosd=<YYYY-MM-DD>` (verified 200;
