@@ -18,7 +18,7 @@ import pytest
 
 from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
-from awareness.markets.http import FetchError, FetchResult, HostCoolingDown
+from awareness.markets.http import Fetcher, FetchError, FetchResult, HostCoolingDown, guard_key
 from awareness.markets.sentiment import positioning as pos
 from awareness.markets.store import MarketsStore
 
@@ -383,17 +383,67 @@ def test_finra_unpublished_today_is_not_requested_before_publish_time(tmp_path: 
     assert ctx.store.kv_get("finra.day:2026-11-29") is None
 
 
-def test_finra_absent_days_are_final_across_runs(tmp_path: Path) -> None:
+def test_finra_old_absent_days_are_final_across_runs(tmp_path: Path) -> None:
     ctx = _ctx(tmp_path, FakeFetcher(lambda url: FetchError(url, 403, "Access Denied")))
-    # first run probes the recent sessions and marks them absent
+    # first run: 11-27 is 2 days old (pending, still re-checked); 11-25 and older are 4+ days old (final absent)
     asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
-    marked = {d for d, m in pos._day_markers(ctx.store).items() if m.get("status") == "absent"}
-    assert date(2026, 11, 27) in marked
+    assert ctx.store.kv_get("finra.day:2026-11-27")["status"] == "pending"
+    assert ctx.store.kv_get("finra.day:2026-11-25")["status"] == "absent"
     second = FakeFetcher(lambda url: FetchError(url, 403, "Access Denied"))
     ctx.http = second
     asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
     probed_days = {u.rsplit("CNMSshvol", 1)[1][:8] for u, _ in second.calls}
-    assert not {d.strftime("%Y%m%d") for d in marked} & probed_days
+    assert "20261127" in probed_days  # pending: re-checked
+    assert "20261125" not in probed_days  # final absent: never re-probed
+    assert "20261124" not in probed_days
+
+
+def test_finra_trading_day_403_then_200_on_later_run_stores_it(tmp_path: Path) -> None:
+    # the file for 2026-11-27 is not published at the first check (after the 23:00 gate) and appears later
+    ctx = _ctx(tmp_path, FakeFetcher(lambda url: FetchError(url, 403, "Access Denied")))
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    assert ctx.store.kv_get("finra.day:2026-11-27")["status"] == "pending"
+    assert ctx.store.latest_indicator("finra.shvol:AAPL") is None
+
+    ctx.http = FakeFetcher(_finra_route)
+    ctx.now = lambda: NOW + timedelta(hours=6)
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    assert ctx.store.kv_get("finra.day:2026-11-27")["status"] == "stored"
+    assert ctx.store.latest_indicator("finra.shvol:AAPL") is not None
+
+
+def test_finra_pending_day_becomes_final_absent_after_grace(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path, FakeFetcher(lambda url: FetchError(url, 403, "Access Denied")))
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    assert ctx.store.kv_get("finra.day:2026-11-27")["status"] == "pending"
+    # 2026-12-02: 11-27 is 5 days old, past the grace period, and is re-probed once more
+    ctx.now = lambda: datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    ctx.http = FakeFetcher(lambda url: FetchError(url, 403, "Access Denied"))
+    asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    assert ctx.store.kv_get("finra.day:2026-11-27")["status"] == "absent"
+
+
+def test_finra_absent_403_streak_trips_hostguard_boundary(tmp_path: Path) -> None:
+    # Pins the current HostGuard boundary: absent-day 403s are refusals in the finra-daily scope. Three in a row
+    # (with no 2xx in between) cool the scope down, and the collector stops with HostCoolingDown. Exempting
+    # absent statuses needs a change to http.py, which is outside the T14 brief (owner decision).
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(403, text="Access Denied")
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    settings = MarketsSettings(data_dir=tmp_path / "m", autostart_runner=False, sentiment_backend="lexicon")
+    store = MarketsStore(tmp_path / "m.sqlite")
+    fetcher = Fetcher(settings, kv=store, transport=httpx.MockTransport(handler), sleep=no_sleep)
+    ctx = CollectorContext(settings=settings, store=store, http=fetcher, registry=None, now=lambda: NOW)
+    with pytest.raises(HostCoolingDown):
+        asyncio.run(pos.FinraShortVolumeCollector().run(ctx))
+    assert len(seen) == 3
+    assert store.kv_get(guard_key("cdn.finra.org", "finra-daily")) is not None
 
 
 def test_finra_host_cooling_down_stops_the_run(tmp_path: Path) -> None:

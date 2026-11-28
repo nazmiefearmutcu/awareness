@@ -270,8 +270,12 @@ FINRA_HEADER = ["Date", "Symbol", "ShortVolume", "ShortExemptVolume", "TotalVolu
 FINRA_TIME = time(21, 0, tzinfo=UTC)  # indicator ts = trade date at 21:00 UTC
 FINRA_DAY_PREFIX = "finra.day:"
 FINRA_ABSENT_STATUSES = frozenset({403, 404})  # no file for that day: a normal "absent", not a failure
+# A missing file is "pending" (re-checked on later runs) until this many calendar days after its trade date,
+# then it becomes a final "absent" marker. The brief gives no publication-lag figure; 4 days is a chosen value.
+FINRA_FINAL_ABSENT_AFTER_DAYS = 4
 # A session's file is not requested before this time on its trade date (or any later time). Probing earlier
-# would count publication lag as refusals in HostGuard's finra-daily scope.
+# would count publication lag as refusals in HostGuard's finra-daily scope. The 23:00 UTC gate is a chosen value
+# (not sourced); pending re-checks cover files published later than it.
 FINRA_PUBLISH_UTC = time(23, 0, tzinfo=UTC)
 FINRA_RECENT_SESSIONS = 5
 FINRA_BACKFILL_PER_RUN = 15
@@ -415,22 +419,27 @@ def finra_file_expected(day: date, now: datetime) -> bool:
     return now.astimezone(UTC) >= datetime.combine(day, FINRA_PUBLISH_UTC)
 
 
+def _is_final(marker: Mapping[str, Any] | None) -> bool:
+    """A stored day, or an absent day past ``FINRA_FINAL_ABSENT_AFTER_DAYS``. ``pending`` is not final."""
+    return marker is not None and marker.get("status") in {"stored", "absent"}
+
+
 def select_finra_days(
     sessions: Sequence[date], markers: Mapping[date, Mapping[str, Any]], *, stored_total: int
 ) -> list[date]:
     """Sessions to fetch this run, oldest first.
 
-    ``sessions`` is newest first. Every session is attempted once: a marker (stored or absent) is final and
-    excludes the day from both the recent window and the backfill. A 403/404 is never re-probed, so an
-    unpublished day cannot accumulate HostGuard refusals across runs. The backfill stops when ``stored_total``
-    plus the selected days reaches the target.
+    ``sessions`` is newest first. Stored and final-absent markers exclude a day from both the recent window and
+    the backfill. A ``pending`` marker (a 403/404 on a recent session, not yet past the grace period) is
+    fetched again, so a file published after the first check is picked up. The backfill stops when
+    ``stored_total`` plus the selected days reaches the target.
     """
-    selected = [d for d in sessions[:FINRA_RECENT_SESSIONS] if d not in markers]
+    selected = [d for d in sessions[:FINRA_RECENT_SESSIONS] if not _is_final(markers.get(d))]
     budget = max(0, min(FINRA_BACKFILL_PER_RUN, FINRA_BACKFILL_TARGET - stored_total))
     for day in sessions[FINRA_RECENT_SESSIONS:]:
         if budget <= 0:
             break
-        if day in markers:
+        if _is_final(markers.get(day)):
             continue
         selected.append(day)
         budget -= 1
@@ -438,9 +447,11 @@ def select_finra_days(
 
 
 class FinraShortVolumeCollector:
-    """FINRA daily short sale volume: the last 5 sessions not yet checked, then up to 15 older sessions per run
+    """FINRA daily short sale volume: the last 5 sessions not yet settled, then up to 15 older sessions per run
     until 120 stored trading days exist. Sessions are requested only after ``FINRA_PUBLISH_UTC``. A 403/404 is
-    an absent day (holiday or not yet published) and is recorded as final."""
+    an absent day: ``pending`` while it is within ``FINRA_FINAL_ABSENT_AFTER_DAYS`` of its trade date (re-checked
+    on later runs), ``absent`` (final) after that. Absent statuses still count as refusals in HostGuard's
+    ``finra-daily`` scope (see the http.py boundary noted in the T14 fix report)."""
 
     name = "sent.finra_shvol"
     interval_s = 21600
@@ -482,10 +493,17 @@ class FinraShortVolumeCollector:
             except FetchError as exc:
                 if exc.status in FINRA_ABSENT_STATUSES:
                     absent_days += 1
+                    final = (today - day).days >= FINRA_FINAL_ABSENT_AFTER_DAYS
+                    attempts = int(markers.get(day, {}).get("attempts", 0)) + 1
                     _mark_day(
                         ctx,
                         day,
-                        {"status": "absent", "http_status": exc.status, "checked_at": now.isoformat()},
+                        {
+                            "status": "absent" if final else "pending",
+                            "http_status": exc.status,
+                            "attempts": attempts,
+                            "checked_at": now.isoformat(),
+                        },
                     )
                 else:
                     errors.append(exc)
@@ -513,7 +531,7 @@ class FinraShortVolumeCollector:
                 },
             )
         if absent_days:
-            notes.append(f"absent (non-trading or not published): {absent_days} day(s)")
+            notes.append(f"absent or not yet published: {absent_days} day(s)")
         if stored_days == 0 and errors:
             raise errors[0]
         return CollectorResult(items=items, notes=notes)
