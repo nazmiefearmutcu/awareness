@@ -146,7 +146,9 @@ def test_zacks_title_on_carrier(detector: OriginDetector) -> None:
 
 def test_zacks_author_and_footer(detector: OriginDetector) -> None:
     by_author = _detect(detector, author="Zacks Equity Research", title="Plain")
-    by_footer = _detect(detector, title="Plain", summary="Zacks Rank #1 (Strong Buy) for the stock.")
+    by_footer = _detect(
+        detector, title="Plain", summary="Analysts like the stock. Zacks Rank #1 (Strong Buy)."
+    )
     assert by_author.origin == "zacks"
     assert by_footer.origin == "zacks"
     assert by_footer.reasons == ["syndicated:zacks(footer)"]
@@ -155,15 +157,37 @@ def test_zacks_author_and_footer(detector: OriginDetector) -> None:
 def test_simply_wall_st_and_others_by_footer(detector: OriginDetector) -> None:
     v = _detect(detector, title="Plain", body_text="Analysis by Simply Wall St for long-term investors.")
     assert v.origin == "simply_wall_st"
-    gf = _detect(detector, title="Plain", summary="Insight from GuruFocus screens.")
+    gf = _detect(detector, title="Plain", body_text="Insight from GuruFocus screens.")
     assert gf.origin == "gurufocus"
 
 
 def test_marketbeat_and_247_by_footer(detector: OriginDetector) -> None:
     mb = _detect(detector, title="Plain", author="MarketBeat Staff")
-    twentyfour = _detect(detector, title="Plain", summary="Our take. 24/7 Wall St. has more.")
+    twentyfour = _detect(detector, title="Plain", body_text="Our take. 24/7 Wall St. has more.")
     assert mb.origin == "marketbeat"
     assert twentyfour.origin == "24_7_wall_st"
+
+
+def test_native_summary_citations_of_brands_are_not_flagged(detector: OriginDetector) -> None:
+    # Brand names inside a native summary are citations of a data source, not syndication footers.
+    for summary in (
+        "MarketBeat data shows analysts raised their targets on the stock this week.",
+        "Simply Wall St data indicates the balance sheet is stable, according to the screen.",
+        "Insight from GuruFocus screens suggests the valuation is stretched.",
+        "Kiplinger's survey ranks the region among the best places to retire.",
+        "Insider Monkey tallies show hedge funds trimmed their positions last quarter.",
+    ):
+        v = _detect(detector, title="Native story", summary=summary, publisher_id="reuters")
+        assert v.origin is None, summary
+        assert v.reasons == [], summary
+
+
+def test_motley_fool_key_points_header_is_not_a_footer(detector: OriginDetector) -> None:
+    # "Key Points" opens Fool bodies; a long native body that starts with it must not be flagged by that phrase.
+    long_body = "Key Points\n" + "The company reported revenue growth and raised its outlook. " * 30
+    v = _detect(detector, title="Company raises outlook", body_text=long_body, publisher_id="reuters")
+    assert v.origin is None
+    assert v.reasons == []
 
 
 def test_benzinga_is_syndication_only_off_its_own_host(detector: OriginDetector) -> None:
@@ -262,15 +286,19 @@ def test_percent_move_blurb_needs_no_body(detector: OriginDetector) -> None:
     assert _detect(detector, title=title, body_text=BODY).auto_generated is False
 
 
-def test_live_blog_shell_needs_no_body_and_no_summary(detector: OriginDetector) -> None:
+def test_live_blog_shell_needs_no_body(detector: OriginDetector) -> None:
+    # Per the brief, live-blog shells are defined by the missing body only; a summary does not exempt them.
     shell = _detect(detector, title="Stock Market Today: Dow falls at the open")
     with_summary = _detect(
         detector,
         title="Stock Market Today: Dow falls at the open",
         summary="Stocks slid at the open after weaker-than-expected payroll data landed overnight.",
     )
+    with_body = _detect(detector, title="Stock Market Today: Dow falls at the open", body_text=BODY)
     assert shell.auto_generated is True
-    assert with_summary.auto_generated is False
+    assert shell.reasons == ["auto_generated:live_blog_shell"]
+    assert with_summary.auto_generated is True
+    assert with_body.auto_generated is False
 
 
 def test_earnings_blurb_needs_carrier_and_no_body(detector: OriginDetector) -> None:

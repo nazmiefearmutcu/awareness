@@ -5,8 +5,12 @@
 # Origins
 #   author          matched against the byline
 #   url_patterns    matched against the full article URL (host and path)
-#   footer          matched against the summary, and against the last 500 characters of the body (syndication
-#                   footers sit at the end; a mention mid-article is a citation, not a syndication marker)
+#   footer          real syndication footer phrases, matched against the summary AND against the last 500
+#                   characters of the body. Keep these phrases specific (for example "appeared first on Benzinga",
+#                   "originally published on Seeking Alpha", "according to TipRanks." at the very end of a summary).
+#   brand_footer    bare brand names (for example "MarketBeat", "GuruFocus"), matched against the last 500 characters
+#                   of the body ONLY. A brand mentioned in the summary of a native story is a citation, not a
+#                   syndication marker, so brand names never match the summary.
 #   title_carrier   matched against the title, ONLY when the item comes from a carrier host
 #   publisher_ids   the item's own publisher id is the origin (its own host is the origin)
 #   not_when_publisher / not_when_url
@@ -17,7 +21,7 @@
 #
 # Auto-generated rules
 #   require         conditions that must all hold: no_body (body text empty), no_summary (no substantive summary),
-#                   carrier (item comes from a carrier host)
+#                   carrier (item comes from a carrier host). Live-blog shells use [no_body] only, per the brief.
 #   title / text    matched against the title (`title`) or title plus summary (`text`)
 
 version: 1
@@ -50,7 +54,6 @@ origins:
       - '//([a-z0-9-]+\.)*fool\.com/'
     footer:
       - 'The Motley Fool has positions in'
-      - '^Key Points'
     title_carrier:
       - '^\d+ (Stocks?|Reasons)\b'
       - '^Stock Market Today, [A-Z][a-z]{2}\. \d'
@@ -66,6 +69,8 @@ origins:
     url_patterns:
       - '//([a-z0-9-]+\.)*zacks\.com/'
     footer:
+      - 'Zacks Rank #[1-5]\s*\((Strong Buy|Buy|Hold|Sell|Strong Sell)\)\.?\s*$'
+    brand_footer:
       - 'Zacks Rank'
     title_carrier:
       - 'Zacks Analyst Blog'
@@ -75,7 +80,7 @@ origins:
       - 'Simply Wall St'
     url_patterns:
       - '//([a-z0-9-]+\.)*simplywall\.st/'
-    footer:
+    brand_footer:
       - 'Simply Wall St'
 
   - id: investorplace
@@ -97,25 +102,25 @@ origins:
       - 'MarketBeat'
     url_patterns:
       - '//([a-z0-9-]+\.)*marketbeat\.com/'
-    footer:
+    brand_footer:
       - 'MarketBeat'
 
   - id: gurufocus
     url_patterns:
       - '//([a-z0-9-]+\.)*gurufocus\.com/'
-    footer:
+    brand_footer:
       - 'GuruFocus'
 
   - id: 24_7_wall_st
     url_patterns:
       - '//([a-z0-9-]+\.)*247wallst\.com/'
-    footer:
+    brand_footer:
       - '24/7 Wall St\.'
 
   - id: kiplinger
     url_patterns:
       - '//([a-z0-9-]+\.)*kiplinger\.com/'
-    footer:
+    brand_footer:
       - 'Kiplinger'
 
   - id: tipranks
@@ -124,10 +129,12 @@ origins:
     url_patterns:
       - '//([a-z0-9-]+\.)*tipranks\.com/'
     footer:
+      - '(according to|as tracked by) TipRanks\.?\s*$'
+    brand_footer:
       - 'TipRanks'
 
   - id: investorsobserver
-    footer:
+    brand_footer:
       - 'InvestorsObserver'
 
   - id: insidermonkey
@@ -135,7 +142,7 @@ origins:
       - 'Insider Monkey'
     url_patterns:
       - '//([a-z0-9-]+\.)*insidermonkey\.com/'
-    footer:
+    brand_footer:
       - 'Insider Monkey'
 
   - id: seeking_alpha
@@ -169,7 +176,7 @@ auto_generated:
 
   - id: live_blog_shell
     title: '^Stock Market Today[:,]'
-    require: [no_body, no_summary]
+    require: [no_body]
 
   - id: earnings_blurb
     title: '\([A-Z][A-Z.\-]{0,9}\)\s+Q[1-4]\s+(EPS|Earnings)\b.*\b(Beat|Miss|Top|Lag)'

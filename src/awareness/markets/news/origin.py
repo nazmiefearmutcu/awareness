@@ -48,6 +48,7 @@ class _Origin:
     author: tuple[re.Pattern[str], ...]
     url_patterns: tuple[re.Pattern[str], ...]
     footer: tuple[re.Pattern[str], ...]
+    brand_footer: tuple[re.Pattern[str], ...]
     title_carrier: tuple[re.Pattern[str], ...]
 
 
@@ -81,6 +82,7 @@ class OriginDetector:
             author=_compile(raw.get("author")),
             url_patterns=_compile(raw.get("url_patterns")),
             footer=_compile(raw.get("footer")),
+            brand_footer=_compile(raw.get("brand_footer")),
             title_carrier=_compile(raw.get("title_carrier")),
         )
 
@@ -126,7 +128,13 @@ class OriginDetector:
                 found.append(f"syndicated:{rule.id}(author)")
             if _any(rule.url_patterns, url):
                 found.append(f"syndicated:{rule.id}(url)")
-            if _any(rule.footer, summary) or _any(rule.footer, body_tail):
+            # Footer phrases may sit in the summary or the body tail. Bare brand names are body-tail only, so a
+            # native summary that cites a brand ("MarketBeat data shows ...") is never flagged as syndicated.
+            if (
+                _any(rule.footer, summary)
+                or _any(rule.footer, body_tail)
+                or _any(rule.brand_footer, body_tail)
+            ):
                 found.append(f"syndicated:{rule.id}(footer)")
             if carrier and _any(rule.title_carrier, title):
                 found.append(f"syndicated:{rule.id}(title)")
