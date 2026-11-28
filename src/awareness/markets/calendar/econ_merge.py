@@ -38,11 +38,13 @@ from awareness.markets.models import EconEvent, ProviderRef
 FUZZY_JACCARD = 0.6
 FUZZY_WINDOW = timedelta(minutes=90)
 # Lower rank = more trusted for values (actual / forecast / previous / unit).
-VALUE_RANK: dict[str, int] = {"nasdaq": 0, "forexfactory": 1, "bea": 2}
+# v2: MQL5 supplies actual/forecast/previous in one consistent format (rank 0); official actual sources
+# (BLS, FRED) only fill values nobody else supplied (rank 4) so surprise units stay consistent.
+VALUE_RANK: dict[str, int] = {"mql5": 0, "nasdaq": 1, "forexfactory": 2, "bea": 3, "bls": 4, "fred": 4, "census": 5}
 # Lower rank = more official for scheduled time and title.
 SCHEDULE_RANK: dict[str, int] = {
-    "fed": 0, "ecb": 0, "boe": 0, "boj": 0, "tcmb": 0, "bea": 0,
-    "nasdaq": 1, "forexfactory": 2,
+    "fed": 0, "ecb": 0, "boe": 0, "boj": 0, "tcmb": 0, "bea": 0, "census": 0, "bls": 0,
+    "mql5": 1, "nasdaq": 1, "forexfactory": 2, "fred": 3,
 }
 VALUE_FIELDS: tuple[str, ...] = ("actual", "actual_value", "forecast", "forecast_value", "previous", "previous_value")
 # A value group is a display string plus its parsed number; each group has its own supplier.
@@ -104,6 +106,8 @@ def finalize_event(event: EconEvent, *, now: Any) -> EconEvent:
         status = event.status
     elif event.actual is not None or event.actual_value is not None:
         status = "released"
+    elif event.status == "actual_unavailable":
+        status = "actual_unavailable"  # set by reconciliation; an arriving actual turns it into released
     else:
         status = "scheduled"
     return event.model_copy(update={"surprise": surprise, "surprise_direction": direction, "status": status})
@@ -339,6 +343,8 @@ def _merge_pair(old: EconEvent, new: EconEvent, state: MergeState) -> EconEvent:
         status = "cancelled"
     elif "revised" in statuses:
         status = "revised"
+    elif "actual_unavailable" in statuses:
+        status = "actual_unavailable"
     else:
         status = "scheduled"
 

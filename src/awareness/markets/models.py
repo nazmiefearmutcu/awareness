@@ -36,6 +36,8 @@ PublisherKind = Literal[
 ]
 ProvenanceBasis = Literal["native", "derived", "curated"]
 HealthStatus = Literal["ok", "degraded", "down", "never"]
+Substance = Literal["full", "summary", "headline"]
+SummarySource = Literal["feed", "meta", "lead", "corroborating"]
 
 QUALITY_ORDER: dict[str, int] = {"rejected": 0, "low": 1, "standard": 2, "premium": 3}
 
@@ -186,6 +188,12 @@ class NewsItem(_UtcModel):
     is_paywalled: bool = False
     word_count: int = 0
     sources: list[ProviderRef] = Field(default_factory=list)
+    # v2 (2026-11-29): substance contract, enrichment provenance, origin and learned relevance.
+    substance: Substance | None = None
+    summary_source: SummarySource | None = None
+    origin_publisher: str | None = None  # syndicated/auto-generated origin (e.g. "motley_fool")
+    relevance: dict[str, Any] = Field(default_factory=dict)  # {class, market, promo, offtopic, model}
+    resolved_from: str | None = None  # the aggregator redirect URL this item's url was decoded from
 
     @staticmethod
     def id_for_url(canonical_url: str) -> str:
@@ -211,6 +219,8 @@ class Story(_UtcModel):
     countries: list[str] = Field(default_factory=list)
     sentiment: SentimentScore | None = None
     importance: float = 0.0
+    # v2: one row per member publisher: {publisher_id, publisher_name, tier, url, published_at, substance}
+    sources: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # ── calendars ─────────────────────────────────────────────────────────────
@@ -235,10 +245,14 @@ class EconEvent(_UtcModel):
     unit: str | None = None
     surprise: float | None = None
     surprise_direction: Literal["above", "below", "inline"] | None = None
-    status: Literal["scheduled", "released", "revised", "cancelled"] = "scheduled"
+    status: Literal["scheduled", "released", "revised", "cancelled", "actual_unavailable"] = "scheduled"
     description: str | None = None
     sources: list[ProviderRef] = Field(default_factory=list)
     updated_at: datetime | None = None
+    # v2: market-implied expectation (e.g. Kalshi), surprise in standard deviations, consensus provider.
+    market_implied: dict[str, Any] | None = None
+    surprise_z: float | None = None
+    consensus_source: str | None = None
 
 
 class CorpEvent(_UtcModel):
@@ -251,7 +265,8 @@ class CorpEvent(_UtcModel):
     time_of_day: Literal["bmo", "amc", "dmh", "unknown"] | None = None
     datetime_utc: datetime | None = None
     status: Literal[
-        "scheduled", "confirmed", "estimated", "priced", "filed", "withdrawn", "completed"
+        "scheduled", "confirmed", "estimated", "priced", "filed", "withdrawn", "completed",
+        "reported", "unconfirmed",
     ] = "scheduled"
     fields: dict[str, Any] = Field(default_factory=dict)
     sources: list[ProviderRef] = Field(default_factory=list)

@@ -608,4 +608,7 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             raise HTTPException(status_code=404, detail=f"unknown collector {name!r}")
         return api.envelope({"triggered": name})
 
+    from awareness.markets.routes import register_extra_routes
+
+    register_extra_routes(router, api)
     return router

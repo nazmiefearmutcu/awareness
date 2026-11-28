@@ -71,6 +71,13 @@ class MarketsSettings(BaseSettings):
     bot_user_agent: str = BOT_UA
     sec_user_agent: str = SEC_UA
     finnhub_api_key: str | None = None
+    # v2 optional free keys (keyless is the default; a key only widens coverage).
+    alphavantage_api_key: str | None = None
+    fred_api_key: str | None = None
+    bls_api_key: str | None = None
+    # v2 local ML (sentence embeddings + small learned heads); "" disables and falls back to v1 rules.
+    embed_model: str = "intfloat/multilingual-e5-small"
+    ml_enabled: bool = True
     api_key: str | None = None
 
     _split_lists = field_validator("watchlist", "holiday_countries", "exchanges", mode="before")(

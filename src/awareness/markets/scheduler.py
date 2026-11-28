@@ -239,8 +239,38 @@ class MarketsRunner:
             await self._sleep(24 * 3600)
 
 
-def default_collectors() -> list[Collector]:
-    """Every production collector. Imports are local so a broken module is reported, not fatal."""
+V2_FACTORIES: list[tuple[str, str]] = [
+    # economic calendar v2
+    ("awareness.markets.calendar.mql5", "Mql5CalendarCollector"),
+    ("awareness.markets.calendar.official_us", "CensusIndicatorsCollector"),
+    ("awareness.markets.calendar.official_us", "UsActualsCollector"),
+    ("awareness.markets.calendar.kalshi", "KalshiExpectationsCollector"),
+    ("awareness.markets.calendar.econ_reconcile", "EconReconcileCollector"),
+    # corporate calendar v2
+    ("awareness.markets.calendar.zacks", "ZacksEarningsCollector"),
+    ("awareness.markets.calendar.yahoo", "YahooCorporateCollector"),
+    ("awareness.markets.calendar.sec_earnings", "SecEarningsCollector"),
+    ("awareness.markets.calendar.keyed", "AlphaVantageCalendarCollector"),
+    ("awareness.markets.calendar.keyed", "FinnhubCalendarCollector"),
+    ("awareness.markets.calendar.corp_reconcile", "CorpReconcileCollector"),
+    # sentiment v2
+    ("awareness.markets.sentiment.options", "CboeOptionsCollector"),
+    ("awareness.markets.sentiment.macro_risk", "MacroRiskCollector"),
+    ("awareness.markets.sentiment.positioning", "CftcCotCollector"),
+    ("awareness.markets.sentiment.positioning", "FinraShortVolumeCollector"),
+    ("awareness.markets.sentiment.crypto_derivs", "CryptoDerivativesCollector"),
+    ("awareness.markets.sentiment.social", "StockTwitsCollector"),
+    ("awareness.markets.sentiment.social", "TradestieCollector"),
+    ("awareness.markets.sentiment.insider", "InsiderForm4Collector"),
+]
+
+
+def default_collectors(settings: Any = None) -> list[Collector]:
+    """Every production collector. Imports are local so a broken module is reported, not fatal.
+
+    A collector class may define ``enabled(settings) -> bool`` (e.g. an optional-key provider); it is
+    skipped when that returns False. v2 modules that are not present yet are skipped quietly.
+    """
     factories: list[tuple[str, str]] = [
         ("awareness.markets.ref.sec_tickers", "SecTickersCollector"),
         ("awareness.markets.news.feeds", "FeedCollector"),
@@ -264,10 +294,31 @@ def default_collectors() -> list[Collector]:
     import importlib
 
     out: list[Collector] = []
-    for module_name, class_name in factories:
+    v2 = set(V2_FACTORIES)
+    for module_name, class_name in [*factories, *V2_FACTORIES]:
         try:
             module = importlib.import_module(module_name)
-            out.append(getattr(module, class_name)())
+            cls = getattr(module, class_name)
+        except ModuleNotFoundError as exc:
+            if (module_name, class_name) in v2 and exc.name == module_name:
+                log.debug("collector module %s not present", module_name)
+                continue
+            log.error("collector %s.%s unavailable: %s", module_name, class_name, exc)
+            continue
         except Exception as exc:
             log.error("collector %s.%s unavailable: %s", module_name, class_name, exc)
+            continue
+        enabled = getattr(cls, "enabled", None)
+        if settings is not None and callable(enabled):
+            try:
+                if not enabled(settings):
+                    log.info("collector %s.%s disabled by settings", module_name, class_name)
+                    continue
+            except Exception as exc:
+                log.error("collector %s.%s enabled() failed: %s", module_name, class_name, exc)
+                continue
+        try:
+            out.append(cls())
+        except Exception as exc:
+            log.error("collector %s.%s could not be created: %s", module_name, class_name, exc)
     return out

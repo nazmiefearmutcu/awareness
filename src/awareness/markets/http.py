@@ -16,7 +16,7 @@ import random
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -57,6 +57,51 @@ class FetchError(Exception):
         self.url = url
         self.status = status
         self.message = message
+
+
+class HostCoolingDown(FetchError):
+    """The host refused this client recently; no request is sent until the cooldown ends.
+
+    Raised instead of retrying with a different identity: a refusal (401/403 repeated, or 429 past
+    the retry budget) is respected, never worked around.
+    """
+
+    def __init__(self, url: str, host: str, until: datetime, reason: str) -> None:
+        super().__init__(url, None, f"host {host} is cooling down until {until.isoformat()} ({reason})")
+        self.host = host
+        self.until = until
+        self.reason = reason
+
+
+# HostGuard: per-host refusal tracking (2026-11-29, spec v2 §3).
+GUARD_KEY_PREFIX = "http.blocked:"
+REFUSAL_STATUSES = {401, 403}
+REFUSALS_BEFORE_COOLDOWN = 3  # consecutive refusals from one host (any URL) before it cools down
+REFUSAL_COOLDOWN_S = 6 * 3600
+RATE_LIMIT_COOLDOWN_S = 30 * 60
+
+
+def guard_key(host: str, scope: str | None = None) -> str:
+    """kv key for a host's cooldown; ``scope`` separates e.g. article-page fetches from feed polls."""
+    return f"{GUARD_KEY_PREFIX}{host}" + (f"|{scope}" if scope else "")
+
+
+def cooling_hosts(kv: KVStore | None, now: datetime | None = None) -> dict[str, dict[str, str]]:
+    """Hosts currently cooling down: ``{host: {"until": iso, "reason": str}}`` (needs a kv with ``kv_prefix``)."""
+    if kv is None or not hasattr(kv, "kv_prefix"):
+        return {}
+    moment = now or datetime.now(UTC)
+    out: dict[str, dict[str, str]] = {}
+    for key, value in kv.kv_prefix(GUARD_KEY_PREFIX).items():  # type: ignore[attr-defined]
+        if not isinstance(value, dict):
+            continue
+        try:
+            until = datetime.fromisoformat(str(value.get("until")))
+        except ValueError:
+            continue
+        if until > moment:
+            out[key[len(GUARD_KEY_PREFIX):]] = {"until": until.isoformat(), "reason": str(value.get("reason", ""))}
+    return out
 
 
 @dataclass
@@ -134,6 +179,39 @@ class Fetcher:
         self._host_locks: dict[str, asyncio.Lock] = {}
         self._sleep = sleep
         self._backoff_base = backoff_base
+        self._refusals: dict[str, int] = {}
+
+    # ── HostGuard ─────────────────────────────────────────────────────────
+
+    def _check_guard(self, host: str, url: str, scope: str | None = None) -> None:
+        if self.kv is None or not host:
+            return
+        raw = self.kv.kv_get(guard_key(host, scope))
+        if not isinstance(raw, dict):
+            return
+        try:
+            until = datetime.fromisoformat(str(raw.get("until")))
+        except ValueError:
+            return
+        if datetime.now(UTC) < until:
+            raise HostCoolingDown(url, host, until, str(raw.get("reason", "refused")))
+
+    def _cool(self, host: str, seconds: float, reason: str, scope: str | None = None) -> datetime:
+        until = datetime.now(UTC) + timedelta(seconds=seconds)
+        if self.kv is not None and host:
+            self.kv.kv_set(guard_key(host, scope), {"until": until.isoformat(), "reason": reason})
+        return until
+
+    def _note_status(self, host: str, status: int, scope: str | None = None) -> None:
+        key = guard_key(host, scope)
+        if status in REFUSAL_STATUSES:
+            count = self._refusals.get(key, 0) + 1
+            self._refusals[key] = count
+            if count >= REFUSALS_BEFORE_COOLDOWN:
+                self._refusals[key] = 0
+                self._cool(host, REFUSAL_COOLDOWN_S, f"{count} consecutive {status} refusals", scope)
+        elif 200 <= status < 400:
+            self._refusals.pop(key, None)
 
     def _headers(self, profile: Profile, extra: Mapping[str, str] | None) -> dict[str, str]:
         if profile == "browser":
@@ -170,7 +248,10 @@ class Fetcher:
         conditional: bool = False,
         max_retries: int = 3,
         timeout: float | None = None,
+        guard_scope: str | None = None,
     ) -> FetchResult:
+        """GET with pacing, retries and HostGuard. ``guard_scope`` keeps refusals of one kind of request
+        (e.g. ``"article"`` page fetches) from cooling down the host's other requests (its feeds)."""
         return await self._request(
             "GET",
             url,
@@ -180,6 +261,7 @@ class Fetcher:
             conditional=conditional,
             max_retries=max_retries,
             timeout=timeout,
+            guard_scope=guard_scope,
         )
 
     async def post_json(
@@ -191,6 +273,7 @@ class Fetcher:
         headers: Mapping[str, str] | None = None,
         max_retries: int = 3,
         timeout: float | None = None,
+        guard_scope: str | None = None,
     ) -> FetchResult:
         """POST a JSON body (a query-style endpoint). Same pacing and retry policy as :meth:`get`.
 
@@ -204,9 +287,10 @@ class Fetcher:
             max_retries=max_retries,
             timeout=timeout,
             json_body=json_body,
+            guard_scope=guard_scope,
         )
 
-    async def _request(
+    async def _request(  # noqa: PLR0912 - one linear retry loop
         self,
         method: str,
         url: str,
@@ -218,8 +302,10 @@ class Fetcher:
         max_retries: int = 3,
         timeout: float | None = None,
         json_body: Any = None,
+        guard_scope: str | None = None,
     ) -> FetchResult:
         host = urlsplit(url).hostname or ""
+        self._check_guard(host, url, guard_scope)
         req_headers = self._headers(profile, headers)
         cache_key = f"http.validators:{url}" + (f"?{sorted(params.items())}" if params else "")
         if conditional and self.kv is not None:
@@ -252,6 +338,7 @@ class Fetcher:
                 raise FetchError(url, None, last_error) from exc
             elapsed = int((time.perf_counter() - started) * 1000)
             fetched_at = datetime.now(UTC)
+            self._note_status(host, response.status_code, guard_scope)
             if response.status_code == 304:
                 return FetchResult(
                     url=url,
@@ -285,12 +372,21 @@ class Fetcher:
             if response.status_code in RETRY_STATUSES and attempt < max_retries:
                 delay = self._backoff(attempt, response.headers.get("retry-after"))
                 if waited + delay > MAX_TOTAL_RETRY_WAIT:
+                    if response.status_code == 429:
+                        self._cool(host, self._rate_limit_cooldown(response.headers.get("retry-after")), "429 rate limited", guard_scope)
                     raise FetchError(url, last_status, f"{last_error} (gave up: retry budget exhausted)")
                 waited += delay
                 await self._sleep(delay)
                 continue
+            if response.status_code == 429:
+                self._cool(host, self._rate_limit_cooldown(response.headers.get("retry-after")), "429 rate limited", guard_scope)
             raise FetchError(url, last_status, last_error)
         raise FetchError(url, last_status, last_error)  # pragma: no cover - loop always returns/raises
+
+    @staticmethod
+    def _rate_limit_cooldown(retry_after: str | None) -> float:
+        hinted = _retry_after_seconds(retry_after)
+        return max(60.0, min(hinted, 6 * 3600.0)) if hinted is not None else float(RATE_LIMIT_COOLDOWN_S)
 
     def _backoff(self, attempt: int, retry_after: str | None) -> float:
         hinted = _retry_after_seconds(retry_after)

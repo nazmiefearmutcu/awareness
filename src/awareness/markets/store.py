@@ -33,7 +33,7 @@ from awareness.markets.models import (
     ensure_utc,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -146,6 +146,15 @@ CREATE TABLE IF NOT EXISTS indicators (
 
 CREATE TABLE IF NOT EXISTS provider_health (provider TEXT PRIMARY KEY, doc TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS watchlist (symbol TEXT PRIMARY KEY, added_at TEXT NOT NULL);
+
+-- v2: sentence embeddings for semantic clustering / learned relevance (float32 little-endian blobs).
+CREATE TABLE IF NOT EXISTS news_embedding (
+    news_id TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    dim INTEGER NOT NULL,
+    vec BLOB NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -293,6 +302,54 @@ class MarketsStore:
     def kv_get(self, key: str) -> Any | None:
         row = self._conn().execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
         return json.loads(row["value"]) if row else None
+
+    def kv_prefix(self, prefix: str) -> dict[str, Any]:
+        """All kv entries whose key starts with ``prefix`` (``%`` and ``_`` in the prefix are literal)."""
+        escaped = prefix.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+        rows = self._conn().execute("SELECT key, value FROM kv WHERE key LIKE ? ESCAPE ?", (escaped + "%", "\\")).fetchall()
+        return {row["key"]: json.loads(row["value"]) for row in rows}
+
+    def kv_delete(self, key: str) -> None:
+        with self._tx() as conn:
+            conn.execute("DELETE FROM kv WHERE key = ?", (key,))
+
+    # ── embeddings (v2) ───────────────────────────────────────────────────
+
+    def put_embeddings(self, model: str, vectors: dict[str, Any]) -> int:
+        """Store ``{news_id: 1-D float sequence}`` for ``model``. Returns rows written."""
+        import array
+
+        if not vectors:
+            return 0
+        stamp = ts(datetime.now(UTC))
+        with self._tx() as conn:
+            for news_id, vec in vectors.items():
+                values = array.array("f", [float(x) for x in vec])
+                conn.execute(
+                    "INSERT INTO news_embedding(news_id, model, dim, vec, created_at) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(news_id) DO UPDATE SET model = excluded.model, dim = excluded.dim, "
+                    "vec = excluded.vec, created_at = excluded.created_at",
+                    (news_id, model, len(values), values.tobytes(), stamp),
+                )
+        return len(vectors)
+
+    def get_embeddings(self, model: str, ids: Iterable[str]) -> dict[str, list[float]]:
+        """Stored vectors for ``ids`` computed with ``model`` (others are absent from the result)."""
+        import array
+
+        id_list = list(dict.fromkeys(ids))
+        out: dict[str, list[float]] = {}
+        conn = self._conn()
+        for start in range(0, len(id_list), 500):
+            chunk = id_list[start : start + 500]
+            marks = ",".join("?" * len(chunk))
+            for row in conn.execute(
+                f"SELECT news_id, vec FROM news_embedding WHERE model = ? AND news_id IN ({marks})", [model, *chunk]
+            ):
+                values = array.array("f")
+                values.frombytes(row["vec"])
+                out[row["news_id"]] = values.tolist()
+        return out
 
     def kv_set(self, key: str, value: Any) -> None:
         with self._tx() as conn:
@@ -563,6 +620,7 @@ class MarketsStore:
                     ("news_tag", "news_id"),
                     ("news_entity_sentiment", "news_id"),
                     ("news_fts", "news_id"),
+                    ("news_embedding", "news_id"),
                     ("news", "id"),
                 ):
                     conn.execute(f"DELETE FROM {table} WHERE {col} IN ({marks})", chunk)

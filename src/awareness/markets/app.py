@@ -81,7 +81,7 @@ class MarketsService:
         self._warm_task = asyncio.create_task(self._warm_sessions())
         if self.pipeline is None and self.pipeline_error is None:
             await asyncio.to_thread(self.build_pipeline)  # FinBERT load must not block HTTP
-        collectors = list(self._collectors) if self._collectors is not None else default_collectors()
+        collectors = list(self._collectors) if self._collectors is not None else default_collectors(self.settings)
         self.runner = MarketsRunner(self.context(), collectors)
         await self.runner.start()
         if self.pipeline is not None and hasattr(self.pipeline, "recluster"):
