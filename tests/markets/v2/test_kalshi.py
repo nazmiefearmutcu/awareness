@@ -243,6 +243,128 @@ def test_mid_price_preferred_over_last_price_and_missing_price_handled() -> None
     assert kalshi.market_probability({"yes_bid": None, "yes_ask": None, "last_price": None}) is None
 
 
+def _good_markets() -> list[dict[str, Any]]:
+    return [_km("A", 0.0, 79, 81), _km("B", 1.0, 39, 41)]
+
+
+def _event_payload(markets: list[Any], **overrides: Any) -> dict[str, Any]:
+    event: dict[str, Any] = {"event_ticker": "T-EDGE", "title": "edge", "markets": markets}
+    event.update(overrides)
+    return {"events": [event]}
+
+
+def _with_field(market: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    out = dict(market)
+    out.update(fields)
+    return out
+
+
+def _drop_field(market: dict[str, Any], field: str) -> dict[str, Any]:
+    out = dict(market)
+    out.pop(field)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_rows", "note_fragment"),
+    [
+        pytest.param(
+            _event_payload([_with_field(m, close_time="") for m in _good_markets()]),
+            0,
+            "no close time",
+            id="blank-close-time-all",
+        ),
+        pytest.param(
+            _event_payload([_with_field(m, close_time="2026-13-99T99:00:00Z") for m in _good_markets()]),
+            0,
+            "no close time",
+            id="non-iso-close-time-all",
+        ),
+        pytest.param(
+            _event_payload([_with_field(_good_markets()[0], close_time=""), _good_markets()[1]]),
+            1,
+            None,
+            id="blank-close-time-one-market",
+        ),
+        pytest.param(
+            _event_payload(["junk", *_good_markets()]),
+            1,
+            None,
+            id="string-entry-in-markets",
+        ),
+        pytest.param(
+            _event_payload([_drop_field(_good_markets()[0], "floor_strike"), _good_markets()[1]]),
+            0,
+            "fewer than 2 priced markets",
+            id="missing-floor-strike-leaves-one",
+        ),
+        pytest.param(
+            _event_payload(
+                [
+                    _drop_field(_good_markets()[0], "floor_strike"),
+                    _good_markets()[1],
+                    _km("C", 2.0, 9, 11),
+                ]
+            ),
+            1,
+            None,
+            id="missing-floor-strike-one-of-three",
+        ),
+        pytest.param(
+            _event_payload([_with_field(m, volume="abc") for m in _good_markets()]),
+            0,
+            "no volume",
+            id="non-numeric-volume-all",
+        ),
+        pytest.param(
+            _event_payload(
+                [_with_field(_km("A", 0.0, 79, 81), volume="abc"), *_good_markets()[1:], _km("C", 2.0, 9, 11)]
+            ),
+            1,
+            None,
+            id="non-numeric-volume-one-market",
+        ),
+        pytest.param(
+            _event_payload(_good_markets(), event_ticker=None),
+            0,
+            "without ticker",
+            id="missing-event-ticker",
+        ),
+        pytest.param(
+            {"events": ["junk", None, 42, _event_payload(_good_markets())["events"][0]]},
+            1,
+            None,
+            id="non-mapping-events",
+        ),
+    ],
+)
+def test_malformed_rows_are_skipped_without_exceptions(
+    payload: dict[str, Any], expected_rows: int, note_fragment: str | None
+) -> None:
+    notes: list[str] = []
+    rows = parse_events(payload, series_spec=_spec("KXU3"), fetched_at=FETCHED, url="u", notes=notes)
+    assert len(rows) == expected_rows
+    if note_fragment is not None:
+        assert any(note_fragment in n for n in notes), notes
+
+
+def test_non_numeric_volume_on_one_market_does_not_count_toward_volume() -> None:
+    payload = _event_payload(
+        [_with_field(_km("A", 0.0, 79, 81), volume="abc"), _km("B", 1.0, 39, 41, volume=2)]
+    )
+    rows = parse_events(payload, series_spec=_spec("KXU3"), fetched_at=FETCHED, url="u", notes=[])
+    assert len(rows) == 1
+    assert rows[0].volume == 2
+
+
+def test_blank_close_time_on_one_market_uses_remaining_close() -> None:
+    markets = [_with_field(_good_markets()[0], close_time=""), _good_markets()[1]]
+    rows = parse_events(
+        _event_payload(markets), series_spec=_spec("KXU3"), fetched_at=FETCHED, url="u", notes=[]
+    )
+    assert rows[0].close_time == datetime(2026, 12, 10, 13, 29, tzinfo=UTC)
+
+
 def test_fed_rate_outcomes_and_most_likely() -> None:
     payload = _priced(_load("kxfed_events"))
     rows = parse_events(payload, series_spec=_spec("KXFED"), fetched_at=FETCHED, url="u", notes=[])
@@ -385,6 +507,16 @@ async def test_collector_one_series_failing_is_note_not_error(tmp_path: Path) ->
     assert f"1 of {len(SERIES)} series failed" in result.notes
 
 
+async def test_collector_non_mapping_payload_is_note_not_error(tmp_path: Path) -> None:
+    responses: dict[str, Any] = {f"series_ticker={spec.ticker}&": {"events": []} for spec in SERIES}
+    responses["series_ticker=KXU3&"] = ["not", "a", "mapping"]
+    ctx = _ctx(tmp_path, _FakeHttp(responses))
+    result = await KalshiExpectationsCollector().run(ctx)
+    assert result.items == 0
+    assert "KXU3: unexpected payload shape" in result.notes
+    assert f"1 of {len(SERIES)} series failed" in result.notes
+
+
 async def test_collector_all_series_failing_raises(tmp_path: Path) -> None:
     ctx = _ctx(tmp_path, _FakeHttp({}))
     with pytest.raises(FetchError):
@@ -413,8 +545,10 @@ def test_collector_registration_metadata() -> None:
 def test_route_returns_open_expectations_filtered_by_series(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     store = MarketsStore(settings.store_path)
-    future = (NOW + timedelta(days=5)).replace(microsecond=0)
-    past = NOW - timedelta(days=1)
+    # create_app's clock is wall-clock UTC (api.now()), so the open/closed split must be relative to real time.
+    wall_now = datetime.now(UTC)
+    future = (wall_now + timedelta(days=5)).replace(microsecond=0)
+    past = wall_now - timedelta(days=1)
     cpi = _expectation("KXCPI", "KXCPI-26NOV", future, median=0.3)
     old = _expectation("KXCPI", "KXCPI-OLD", past, median=0.1)
     payrolls = _expectation("KXPAYROLLS", "KXPAYROLLS-26NOV", future, median=None)
