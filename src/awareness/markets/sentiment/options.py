@@ -254,32 +254,61 @@ class _RunState:
     nonpublished_changed: bool = False
 
 
-async def _fetch_day(state: _RunState, day: date) -> None:
-    """Fetch and store the daily page for ``day``; the page's own date decides the stored stamp."""
-    ctx = state.ctx
-    state.seen.add(day)
-    state.pages_requested += 1
-    url = PAGE_URL_TEMPLATE.format(day=day.isoformat())
+async def _get_daily(
+    state: _RunState, day: date, url: str
+) -> tuple[CboeDailySnapshot, list[IndicatorPoint]] | None:
+    """One request for the daily page; None (with a note) when the page is unusable."""
     try:
-        res = await ctx.http.get(url, profile="bot")
+        res = await state.ctx.http.get(url, profile="bot")
         snapshot = parse_cboe_daily_page(res.text)
         if snapshot.page_date is None or not snapshot.ratios:
             raise ValueError(snapshot.reason or "unusable daily page")
         points = daily_page_points(snapshot, fetched_at=res.fetched_at, url=url)
     except (FetchError, ValueError) as exc:
         state.notes.append(f"daily {day.isoformat()}: {exc}")
+        return None
+    return snapshot, points
+
+
+async def _fetch_day(state: _RunState, day: date) -> None:
+    """Fetch and store the daily page for ``day``; the page's own date decides the stored stamp.
+
+    A page that reports another date for an old requested day is re-requested once in this run. Only
+    when the repeat reports another date as well is ``day`` recorded as non-trading. If the repeat fails
+    or matches the day, nothing is blacklisted and the day stays missing for the next run.
+    """
+    state.seen.add(day)
+    state.pages_requested += 1
+    url = PAGE_URL_TEMPLATE.format(day=day.isoformat())
+    first = await _get_daily(state, day, url)
+    if first is None:
         return
-    state.items += ctx.store.upsert_indicator_points(points)
+    snapshot, points = first
+    state.items += state.ctx.store.upsert_indicator_points(points)
     state.successes += 1
     state.stored.add(snapshot.page_date)
-    if (
-        snapshot.page_date != day
-        and day < state.today - timedelta(days=GRACE_DAYS)
-        and day not in state.nonpublished
-    ):
-        # The page shows another trading day for a requested non-trading day: remember it, don't re-ask.
+    if not _is_old_mismatch(state, day, snapshot.page_date):
+        return
+
+    state.pages_requested += 1
+    confirm = await _get_daily(state, day, url)
+    if confirm is None:
+        return  # unconfirmed: no blacklisting, the day is requested again on the next run
+    confirmed, confirmed_points = confirm
+    if confirmed.page_date != snapshot.page_date:
+        state.items += state.ctx.store.upsert_indicator_points(confirmed_points)
+        state.stored.add(confirmed.page_date)
+    if _is_old_mismatch(state, day, confirmed.page_date):
+        # The page shows another trading day twice for a requested non-trading day: remember it, don't re-ask.
         state.nonpublished.add(day)
         state.nonpublished_changed = True
+
+
+def _is_old_mismatch(state: _RunState, day: date, page_date: date) -> bool:
+    """True when the page reports another day for a requested day old enough to be settled."""
+    return (
+        page_date != day and day < state.today - timedelta(days=GRACE_DAYS) and day not in state.nonpublished
+    )
 
 
 def _recent_missing(state: _RunState) -> list[date]:

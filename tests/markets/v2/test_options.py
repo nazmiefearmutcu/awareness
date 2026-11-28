@@ -50,13 +50,23 @@ class FakeHttp:
         self.vvix = vvix
         self.fail = tuple(fail)
         self.calls: list[str] = []
+        # requested day -> responses served in order before the default page; an Exception is raised
+        self.scripted: dict[date, list] = {}
 
     async def get(self, url: str, **kwargs) -> FetchResult:
         self.calls.append(url)
         if any(token in url for token in self.fail):
             raise FetchError(url, 503, "unavailable")
         if "market_statistics/daily" in url:
-            body = self.daily
+            day = date.fromisoformat(url.split("dt=")[1])
+            queue = self.scripted.get(day)
+            if queue:
+                item = queue.pop(0)
+                if isinstance(item, Exception):
+                    raise item
+                body = item
+            else:
+                body = self.daily
         elif "SKEW_History" in url:
             body = self.skew
         elif "VVIX_History" in url:
@@ -223,7 +233,7 @@ async def test_recent_scan_fetches_three_business_days_before_today(tmp_path: Pa
     http = FakeHttp()
     ctx = _ctx(tmp_path, http)
     await CboeOptionsCollector().run(ctx)
-    first_three = http.daily_days()[:3]
+    first_three = list(dict.fromkeys(http.daily_days()))[:3]  # mismatched days are re-requested once
     # Sunday 2026-11-29 -> the three business days before it, newest first; today is never requested
     assert first_three == [date(2026, 11, 27), date(2026, 11, 26), date(2026, 11, 25)]
 
@@ -246,7 +256,7 @@ async def test_backfill_cursor_advances_across_runs(tmp_path: Path) -> None:
     first_run_days = http.daily_days()
     cursor_1 = date.fromisoformat(store.kv_get(BACKFILL_CURSOR_KEY))
     assert cursor_1 < date(2026, 11, 25)
-    assert len(first_run_days) == 3 + 30  # three recent days and a 30-day backfill walk
+    assert len(set(first_run_days)) == 3 + 30  # three recent days and a 30-day backfill walk
 
     http.calls.clear()
     await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
@@ -289,6 +299,57 @@ async def test_all_requests_failing_raises_fetch_error(tmp_path: Path) -> None:
     http = FakeHttp(fail=("cboe.com", "cdn.cboe.com"))
     with pytest.raises(FetchError):
         await CboeOptionsCollector().run(_ctx(tmp_path, http))
+
+
+def _page_for(day: date) -> str:
+    """The fixture page re-labelled as the trading day ``day`` (its single selectedDate is replaced)."""
+    old = '\\"selectedDate\\":\\"' + PAGE_DAY.isoformat()
+    assert DAILY_HTML.count(old) == 1
+    return DAILY_HTML.replace(old, '\\"selectedDate\\":\\"' + day.isoformat())
+
+
+TRADING_DAY = date(2026, 11, 24)  # a Tuesday, older than the grace window, really published
+
+
+@pytest.mark.asyncio
+async def test_single_anomalous_page_does_not_blacklist_a_trading_day(tmp_path: Path) -> None:
+    http = FakeHttp()
+    http.scripted[TRADING_DAY] = [DAILY_HTML, _page_for(TRADING_DAY)]  # other date once, then the right one
+    store = MarketsStore(tmp_path / "m.sqlite")
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+
+    assert http.daily_days().count(TRADING_DAY) == 2  # re-requested in the same run
+    stored_days = {p.ts for p in store.query_indicator("cboe.pc.total")}
+    assert _cboe_stamp(TRADING_DAY) in stored_days
+    nonpublished = set(store.kv_get(NONPUBLISHED_KEY) or [])
+    assert TRADING_DAY.isoformat() not in nonpublished
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_mismatch_is_requested_again_on_next_run(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    # run 1: the page reports another date, and the confirming request fails
+    http.scripted[TRADING_DAY] = [DAILY_HTML, FetchError("x", 503, "unavailable")]
+    result = await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert any(note.startswith("daily 2026-11-24") for note in result.notes)
+    assert TRADING_DAY.isoformat() not in set(store.kv_get(NONPUBLISHED_KEY) or [])
+
+    # run 2: the day is still missing and the page now answers correctly
+    http.calls.clear()
+    http.scripted[TRADING_DAY] = [_page_for(TRADING_DAY)]
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY in http.daily_days()
+    assert _cboe_stamp(TRADING_DAY) in {p.ts for p in store.query_indicator("cboe.pc.total")}
+
+
+@pytest.mark.asyncio
+async def test_repeated_mismatch_is_recorded_as_non_trading(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    http.scripted[TRADING_DAY] = [DAILY_HTML, DAILY_HTML]  # the page reports 2026-11-27 both times
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY.isoformat() in set(store.kv_get(NONPUBLISHED_KEY) or [])
 
 
 @pytest.mark.asyncio
