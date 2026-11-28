@@ -41,7 +41,7 @@ PAUSED_WHEN_REFUSED = frozenset({"econ.nasdaq", "corp.nasdaq"})
 FILING_PROVIDERS = ["corp.sec_filings", "corp.sec_submissions"]
 HOLIDAY_PROVIDERS = ["holidays.public", "holidays.exchanges"]
 MARKET_SENT_PROVIDERS = ["sent.cnn_fng", "sent.crypto_fng", "sent.cboe_vix", "sent.apewisdom"]
-SOCIAL_PROVIDERS = ["sent.apewisdom", "news.feeds"]
+SOCIAL_PROVIDERS = ["sent.apewisdom", "sent.tradestie", "sent.stocktwits", "news.feeds"]
 ENTITY_SENT_PROVIDERS = ["news.feeds", "news.gnews", "sent.gdelt_tone"]
 
 
@@ -325,16 +325,21 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             from awareness.markets.sentiment.aggregate import summarize_entity_sentiment
         except ImportError as exc:  # pragma: no cover - only when the module is missing
             raise HTTPException(status_code=503, detail=f"sentiment aggregation unavailable: {exc}") from exc
+        from awareness.markets.sentiment.symbol_card import news_rows
+        from awareness.markets.sentiment.symbols import symbol_variants
+
         store = api.get_store()
         now = api.now()
         span = {"1d": timedelta(days=1), "7d": timedelta(days=7), "30d": timedelta(days=30)}[window]
-        eid = entity_id.upper()
-        rows = store.entity_sentiment_rows(eid, now - span, now)
-        baseline = store.entity_sentiment_rows(eid, now - timedelta(days=30), now - timedelta(days=1))
+        # THYAO and THYAO.IS, BRK.B and BRK-B, BTCUSDT and BTC are the same instrument.
+        variants = symbol_variants(entity_id)
+        eid = variants[0]
+        rows = news_rows(store, variants, now - span, now)
+        baseline = news_rows(store, variants, now - timedelta(days=30), now - timedelta(days=1))
         report = summarize_entity_sentiment(
             rows, entity_id=eid, now=now, window=span, bucket=bucket, baseline_rows=baseline
         )
-        headlines, _ = store.query_news(NewsQuery(symbols=[eid], since=now - span, limit=12, collapse_stories=True))
+        headlines, _ = store.query_news(NewsQuery(symbols=variants, since=now - span, limit=12, collapse_stories=True))
         data = report.to_dict()
         data["headlines"] = [
             {
@@ -343,7 +348,9 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
                 "publisher_name": h.publisher_name,
                 "url": h.url,
                 "published_at": h.published_at.isoformat(),
-                "sentiment": (h.entity_sentiment.get(eid) or h.sentiment).model_dump() if (h.entity_sentiment.get(eid) or h.sentiment) else None,
+                "sentiment": (
+                    next((h.entity_sentiment[v] for v in variants if v in h.entity_sentiment), None) or h.sentiment
+                ).model_dump() if (any(v in h.entity_sentiment for v in variants) or h.sentiment) else None,
                 "quality_label": h.quality_label,
             }
             for h in headlines
@@ -379,7 +386,22 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         for item in reddit_items:
             for sym in item.symbols:
                 mentions[sym] = mentions.get(sym, 0) + 1
+        from awareness.markets.sentiment.symbol_card import social_section
+        from awareness.markets.sentiment.symbols import canonical_symbol
+
+        now = api.now()
+        polarity_symbols = list(dict.fromkeys(canonical_symbol(s) for s in store.get_watchlist()))
+        wsb_latest = store.latest_by_prefix("social.wsb:")
+        if wsb_latest:
+            newest = max(p.ts for p in wsb_latest)
+            polarity_symbols += [p.indicator.split(":", 1)[1] for p in wsb_latest if p.ts == newest]
+        per_symbol = []
+        for sym in list(dict.fromkeys(polarity_symbols))[: max(limit, 40)]:
+            section = social_section(store, sym, now)
+            if section.get("available"):
+                per_symbol.append({"symbol": sym, **{k: v for k, v in section.items() if k != "available"}})
         data = {
+            "symbols": per_symbol,
             "stocks": social_snapshot(store, universe="stocks", limit=limit),
             "crypto": social_snapshot(store, universe="crypto", limit=limit),
             "reddit_24h": {
