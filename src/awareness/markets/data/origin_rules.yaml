@@ -1,0 +1,181 @@
+# Syndication origin and auto-generated content rules (spec 2026-11-29 section 4.3).
+#
+# All regexes are case-insensitive and are matched with re.search. Single quotes keep backslashes literal.
+#
+# Origins
+#   author          matched against the byline
+#   url_patterns    matched against the full article URL (host and path)
+#   footer          real syndication footer phrases, matched against the summary AND against the last 500
+#                   characters of the body. Keep these phrases specific (for example "appeared first on Benzinga",
+#                   "originally published on Seeking Alpha", "according to TipRanks." at the very end of a summary).
+#   Bare brand names are NEVER matched, in the summary or the body tail. A brand cited by a native story ("MarketBeat
+#   data shows ...", "... according to MarketBeat") is a source citation, not a syndication marker. Brand-only
+#   origins therefore rely on author, URL or a specific end-anchored footer phrase.
+#   title_carrier   matched against the title, ONLY when the item comes from a carrier host
+#   publisher_ids   the item's own publisher id is the origin (its own host is the origin)
+#   not_when_publisher / not_when_url
+#                   suppress the origin when the item is native to that host (for example Benzinga on benzinga.com)
+#
+# Carriers are hosts that syndicate other outlets' content. A title pattern counts only when the publisher id or the
+# URL host is a carrier.
+#
+# Auto-generated rules
+#   require         conditions that must all hold: no_body (body text empty), no_summary (no substantive summary),
+#                   carrier (item comes from a carrier host). Live-blog shells use [no_body, no_summary]: a shell
+#                   has neither a body nor a substantive summary, so a native story with a summary is not flagged.
+#   publisher_ids   when present, the rule applies only to items from these publisher ids
+#   title / text    matched against the title (`title`) or title plus summary (`text`)
+
+version: 1
+
+carriers:
+  publisher_ids:
+    - globe_and_mail
+    - yahoo_finance
+    - marketwatch
+    - nasdaq
+    - business_insider
+    - msn
+    - forbes
+  url_patterns:
+    - '//([a-z0-9-]+\.)*theglobeandmail\.com/'
+    - '//([a-z0-9-]+\.)*finance\.yahoo\.com/'
+    - '//([a-z0-9-]+\.)*marketwatch\.com/'
+    - '//([a-z0-9-]+\.)*nasdaq\.com/'
+    - '//([a-z0-9-]+\.)*businessinsider\.com/'
+    - '//([a-z0-9-]+\.)*msn\.com/'
+    - '//([a-z0-9-]+\.)*forbes\.com/sites/'
+
+origins:
+  - id: motley_fool
+    publisher_ids: [motley_fool]
+    author:
+      - 'Motley Fool'
+      - '@fool\.com'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*fool\.com/'
+    footer:
+      - 'The Motley Fool has positions in'
+    title_carrier:
+      - '^\d+ (Stocks?|Reasons)\b'
+      - '^Stock Market Today, [A-Z][a-z]{2}\. \d'
+      - 'Just Bought'
+      - 'Better Buy'
+      - 'Could Turn \$'
+      - 'Millionaire-Maker'
+
+  - id: zacks
+    author:
+      - 'Zacks Equity Research'
+      - 'Zacks Investment Research'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*zacks\.com/'
+    footer:
+      - 'Zacks Rank #[1-5]\s*\((Strong Buy|Buy|Hold|Sell|Strong Sell)\)\.?\s*$'
+    title_carrier:
+      - 'Zacks Analyst Blog'
+
+  - id: simply_wall_st
+    author:
+      - 'Simply Wall St'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*simplywall\.st/'
+
+  - id: investorplace
+    publisher_ids: [investorplace]
+    url_patterns:
+      - '//([a-z0-9-]+\.)*investorplace\.com/'
+    footer:
+      - 'InvestorPlace - Stock Market News'
+
+  - id: benzinga
+    not_when_publisher: [benzinga]
+    not_when_url:
+      - '//([a-z0-9-]+\.)*benzinga\.com/'
+    footer:
+      - 'appeared first on Benzinga'
+
+  - id: marketbeat
+    author:
+      - 'MarketBeat'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*marketbeat\.com/'
+
+  - id: gurufocus
+    url_patterns:
+      - '//([a-z0-9-]+\.)*gurufocus\.com/'
+
+  - id: 24_7_wall_st
+    url_patterns:
+      - '//([a-z0-9-]+\.)*247wallst\.com/'
+
+  - id: kiplinger
+    url_patterns:
+      - '//([a-z0-9-]+\.)*kiplinger\.com/'
+
+  - id: tipranks
+    author:
+      - 'TipRanks'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*tipranks\.com/'
+    footer:
+      - '(according to|as tracked by) TipRanks\.?\s*$'
+
+  - id: investorsobserver
+    # No author, URL or footer signal is recorded yet; brand mentions are never matched.
+
+  - id: insidermonkey
+    author:
+      - 'Insider Monkey'
+    url_patterns:
+      - '//([a-z0-9-]+\.)*insidermonkey\.com/'
+
+  - id: seeking_alpha
+    not_when_publisher: [seeking_alpha]
+    not_when_url:
+      - '//([a-z0-9-]+\.)*seekingalpha\.com/'
+    footer:
+      - 'Seeking Alpha Premium'
+      - 'originally (published|appeared) (on|at) Seeking Alpha'
+
+auto_generated:
+  - id: mw_outperforms
+    title: 'stock (outperforms|underperforms) (competitors|the market|market)\b.{0,30}trading day'
+    require: []
+
+  - id: mw_shares_move
+    title: 'shares? (rise|fall|climb|drop)s?\b.*\b(on|in)\b.*trading (day|session)'
+    require: [no_body]
+
+  - id: stock_price_today
+    title: 'stock price today'
+    require: []
+
+  - id: price_prediction
+    # Restricted by publisher: Livemint and other native outlets run "price prediction" titles on real reporting.
+    publisher_ids: [benzinga, business_insider]
+    title: 'price prediction'
+    require: []
+
+  - id: pct_move_blurb
+    # DEVIATION from the brief (which states no body condition): with no body requirement, a native Straits Times
+    # story with a 4,104-char body ("ST Engineering Q3 revenue rises 9% to $3.4 billion") was flagged. Body-bearing
+    # automated move blurbs are therefore missed; this is a brief-level tension for the orchestrator to decide.
+    title: '(rises|falls) [0-9.]+% (to|at) \$'
+    require: [no_body]
+
+  - id: live_blog_shell
+    title: '^Stock Market Today[:,]'
+    require: [no_body, no_summary]
+
+  - id: earnings_blurb
+    title: '\([A-Z][A-Z.\-]{0,9}\)\s+Q[1-4]\s+(EPS|Earnings)\b.*\b(Beat|Miss|Top|Lag)'
+    require: [no_body, carrier]
+
+  - id: tr_borsa_first_half
+    text: "Borsa .{1,2}stanbul['’]da günün ilk yarısında"
+    require: [no_body]
+
+  - id: tr_bist100_daily
+    text: 'BIST 100 endeksi günü .*\bpuan'
+    require: [no_body]
