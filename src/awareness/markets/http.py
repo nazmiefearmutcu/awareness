@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import random
 import time
 from collections.abc import Mapping
@@ -152,15 +151,6 @@ def _retry_after_seconds(value: str | None) -> float | None:
         return None
 
 
-def _silence_request_logging() -> None:
-    """httpx and httpcore log every request URL with its query string at INFO. Provider API keys ride in
-    those query strings (apikey= for Alpha Vantage, token= for Finnhub), so these loggers stay at WARNING."""
-    for name in ("httpx", "httpcore"):
-        logger = logging.getLogger(name)
-        if logger.level < logging.WARNING:
-            logger.setLevel(logging.WARNING)
-
-
 class Fetcher:
     """Shared async HTTP client with politeness and conditional requests."""
 
@@ -176,7 +166,6 @@ class Fetcher:
     ) -> None:
         self.settings = settings
         self.kv = kv
-        _silence_request_logging()
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(settings.http_timeout_s, connect=min(10.0, settings.http_timeout_s)),
             follow_redirects=True,

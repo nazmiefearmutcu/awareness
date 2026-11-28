@@ -16,9 +16,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -345,6 +347,48 @@ def _finnhub_loader(parse: Callable[..., list[CorpEvent]]) -> Loader:
     return load
 
 
+# httpx and httpcore log each request URL, query string included, and the provider key travels in that query
+# string. While a keyed run is in progress, a filter on those two loggers replaces every active key in each
+# record with REDACTED. Log levels are never changed, and the filter is removed when the last run finishes.
+_HTTP_LOGGERS = ("httpx", "httpcore")
+_active_secrets: set[str] = set()
+
+
+class _SecretScrubber(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not _active_secrets:
+            return True
+        try:
+            message = record.getMessage()
+        except Exception:  # a broken record must still be scrubbed, not passed through
+            message = str(record.msg)
+        scrubbed = message
+        for secret in _active_secrets:
+            scrubbed = scrubbed.replace(secret, REDACTED)
+        if scrubbed != message or record.args:
+            record.msg = scrubbed
+            record.args = ()
+        return True
+
+
+_SCRUBBER = _SecretScrubber()
+
+
+@contextmanager
+def _redacting_http_logs(secret: str) -> Iterator[None]:
+    _active_secrets.add(secret)
+    loggers = [logging.getLogger(name) for name in _HTTP_LOGGERS]
+    for logger in loggers:
+        logger.addFilter(_SCRUBBER)
+    try:
+        yield
+    finally:
+        _active_secrets.discard(secret)
+        if not _active_secrets:
+            for logger in loggers:
+                logger.removeFilter(_SCRUBBER)
+
+
 async def _run_requests(
     ctx: CollectorContext,
     *,
@@ -357,15 +401,16 @@ async def _run_requests(
     events: list[CorpEvent] = []
     notes: list[str] = []
     errors: list[FetchError] = []
-    for label, base, params, load in jobs:
-        shown = _display_url(base, params, redact_param)
-        try:
-            result = await ctx.http.get(base, params=params, profile="bot")
-            events.extend(load(result, shown))
-        except FetchError as exc:
-            redacted = _redact_error(exc, key, shown)
-            errors.append(redacted)
-            notes.append(f"{provider} {label} not stored: {redacted.message}")
+    with _redacting_http_logs(key):
+        for label, base, params, load in jobs:
+            shown = _display_url(base, params, redact_param)
+            try:
+                result = await ctx.http.get(base, params=params, profile="bot")
+                events.extend(load(result, shown))
+            except FetchError as exc:
+                redacted = _redact_error(exc, key, shown)
+                errors.append(redacted)
+                notes.append(f"{provider} {label} not stored: {redacted.message}")
     if errors and len(errors) == len(jobs):
         raise errors[0]
     stored = upsert_merged(ctx.store, events)
