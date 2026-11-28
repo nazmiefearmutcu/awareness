@@ -270,7 +270,12 @@ def test_aapl_2026_11_02_event_fields_and_provenance() -> None:
     assert event.fields["period_end"] == "2026-09-26"
     assert event.fields["eps_actual_derived"] is True
     assert event.sources == [
-        ProviderRef(provider="sec", url=AAPL_SEC_URL, fetched_at=fetched, basis="native")
+        ProviderRef(
+            provider="sec",
+            url="https://data.sec.gov/submissions/CIK0000320193.json",
+            fetched_at=fetched,
+            basis="native",
+        )
     ]
 
 

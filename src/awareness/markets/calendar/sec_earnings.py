@@ -348,7 +348,15 @@ def build_earnings_events(
             datetime_utc=filing.accepted,
             status="reported",
             fields=fields,
-            sources=[ProviderRef(provider=PROVIDER, url=sec_url, fetched_at=fetched_at, basis="native")],
+            # provenance is the document that was fetched (the submissions JSON); the filing link stays a field
+            sources=[
+                ProviderRef(
+                    provider=PROVIDER,
+                    url=SUBMISSIONS_URL.format(cik=cik),
+                    fetched_at=fetched_at,
+                    basis="native",
+                )
+            ],
         )
     return list(events.values())
 
