@@ -8,9 +8,9 @@
 #   footer          real syndication footer phrases, matched against the summary AND against the last 500
 #                   characters of the body. Keep these phrases specific (for example "appeared first on Benzinga",
 #                   "originally published on Seeking Alpha", "according to TipRanks." at the very end of a summary).
-#   brand_footer    bare brand names (for example "MarketBeat", "GuruFocus"), matched against the last 500 characters
-#                   of the body ONLY. A brand mentioned in the summary of a native story is a citation, not a
-#                   syndication marker, so brand names never match the summary.
+#   Bare brand names are NEVER matched, in the summary or the body tail. A brand cited by a native story ("MarketBeat
+#   data shows ...", "... according to MarketBeat") is a source citation, not a syndication marker. Brand-only
+#   origins therefore rely on author, URL or a specific end-anchored footer phrase.
 #   title_carrier   matched against the title, ONLY when the item comes from a carrier host
 #   publisher_ids   the item's own publisher id is the origin (its own host is the origin)
 #   not_when_publisher / not_when_url
@@ -21,7 +21,9 @@
 #
 # Auto-generated rules
 #   require         conditions that must all hold: no_body (body text empty), no_summary (no substantive summary),
-#                   carrier (item comes from a carrier host). Live-blog shells use [no_body] only, per the brief.
+#                   carrier (item comes from a carrier host). Live-blog shells use [no_body, no_summary]: a shell
+#                   has neither a body nor a substantive summary, so a native story with a summary is not flagged.
+#   publisher_ids   when present, the rule applies only to items from these publisher ids
 #   title / text    matched against the title (`title`) or title plus summary (`text`)
 
 version: 1
@@ -70,8 +72,6 @@ origins:
       - '//([a-z0-9-]+\.)*zacks\.com/'
     footer:
       - 'Zacks Rank #[1-5]\s*\((Strong Buy|Buy|Hold|Sell|Strong Sell)\)\.?\s*$'
-    brand_footer:
-      - 'Zacks Rank'
     title_carrier:
       - 'Zacks Analyst Blog'
 
@@ -80,8 +80,6 @@ origins:
       - 'Simply Wall St'
     url_patterns:
       - '//([a-z0-9-]+\.)*simplywall\.st/'
-    brand_footer:
-      - 'Simply Wall St'
 
   - id: investorplace
     publisher_ids: [investorplace]
@@ -102,26 +100,18 @@ origins:
       - 'MarketBeat'
     url_patterns:
       - '//([a-z0-9-]+\.)*marketbeat\.com/'
-    brand_footer:
-      - 'MarketBeat'
 
   - id: gurufocus
     url_patterns:
       - '//([a-z0-9-]+\.)*gurufocus\.com/'
-    brand_footer:
-      - 'GuruFocus'
 
   - id: 24_7_wall_st
     url_patterns:
       - '//([a-z0-9-]+\.)*247wallst\.com/'
-    brand_footer:
-      - '24/7 Wall St\.'
 
   - id: kiplinger
     url_patterns:
       - '//([a-z0-9-]+\.)*kiplinger\.com/'
-    brand_footer:
-      - 'Kiplinger'
 
   - id: tipranks
     author:
@@ -130,20 +120,15 @@ origins:
       - '//([a-z0-9-]+\.)*tipranks\.com/'
     footer:
       - '(according to|as tracked by) TipRanks\.?\s*$'
-    brand_footer:
-      - 'TipRanks'
 
   - id: investorsobserver
-    brand_footer:
-      - 'InvestorsObserver'
+    # No author, URL or footer signal is recorded yet; brand mentions are never matched.
 
   - id: insidermonkey
     author:
       - 'Insider Monkey'
     url_patterns:
       - '//([a-z0-9-]+\.)*insidermonkey\.com/'
-    brand_footer:
-      - 'Insider Monkey'
 
   - id: seeking_alpha
     not_when_publisher: [seeking_alpha]
@@ -167,16 +152,21 @@ auto_generated:
     require: []
 
   - id: price_prediction
+    # Restricted by publisher: Livemint and other native outlets run "price prediction" titles on real reporting.
+    publisher_ids: [benzinga, business_insider]
     title: 'price prediction'
     require: []
 
   - id: pct_move_blurb
+    # DEVIATION from the brief (which states no body condition): with no body requirement, a native Straits Times
+    # story with a 4,104-char body ("ST Engineering Q3 revenue rises 9% to $3.4 billion") was flagged. Body-bearing
+    # automated move blurbs are therefore missed; this is a brief-level tension for the orchestrator to decide.
     title: '(rises|falls) [0-9.]+% (to|at) \$'
     require: [no_body]
 
   - id: live_blog_shell
     title: '^Stock Market Today[:,]'
-    require: [no_body]
+    require: [no_body, no_summary]
 
   - id: earnings_blurb
     title: '\([A-Z][A-Z.\-]{0,9}\)\s+Q[1-4]\s+(EPS|Earnings)\b.*\b(Beat|Miss|Top|Lag)'

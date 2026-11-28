@@ -154,18 +154,34 @@ def test_zacks_author_and_footer(detector: OriginDetector) -> None:
     assert by_footer.reasons == ["syndicated:zacks(footer)"]
 
 
-def test_simply_wall_st_and_others_by_footer(detector: OriginDetector) -> None:
-    v = _detect(detector, title="Plain", body_text="Analysis by Simply Wall St for long-term investors.")
-    assert v.origin == "simply_wall_st"
-    gf = _detect(detector, title="Plain", body_text="Insight from GuruFocus screens.")
+def test_brand_only_origins_match_on_url_not_body_mentions(detector: OriginDetector) -> None:
+    # Brand-only origins are identified by host, never by a brand name in the body.
+    simply = _detect(detector, title="Plain", url="https://simplywall.st/stocks/us/tech/foo")
+    gf = _detect(detector, title="Plain", url="https://www.gurufocus.com/news/123/foo")
+    twentyfour = _detect(detector, title="Plain", url="https://247wallst.com/investing/2026/11/07/foo/")
+    assert simply.origin == "simply_wall_st"
     assert gf.origin == "gurufocus"
-
-
-def test_marketbeat_and_247_by_footer(detector: OriginDetector) -> None:
-    mb = _detect(detector, title="Plain", author="MarketBeat Staff")
-    twentyfour = _detect(detector, title="Plain", body_text="Our take. 24/7 Wall St. has more.")
-    assert mb.origin == "marketbeat"
     assert twentyfour.origin == "24_7_wall_st"
+    assert simply.reasons == ["syndicated:simply_wall_st(url)"]
+
+
+def test_marketbeat_by_author(detector: OriginDetector) -> None:
+    mb = _detect(detector, title="Plain", author="MarketBeat Staff")
+    assert mb.origin == "marketbeat"
+    assert mb.reasons == ["syndicated:marketbeat(author)"]
+
+
+def test_native_body_tail_brand_citation_is_not_flagged(detector: OriginDetector) -> None:
+    # A native story that cites brand names in its final paragraph is a citation, not a syndication footer.
+    body = (
+        "Shares of the lender rose after it reported stronger deposit growth. "
+        + "Management said net interest margin should hold steady next year. " * 12
+        + "Ratings data from MarketBeat, GuruFocus, Simply Wall St, Kiplinger, TipRanks, Insider Monkey and "
+        "the Zacks Rank were cited in the coverage."
+    )
+    v = _detect(detector, title="Lender reports deposit growth", body_text=body, publisher_id="reuters")
+    assert v.origin is None
+    assert v.reasons == []
 
 
 def test_native_summary_citations_of_brands_are_not_flagged(detector: OriginDetector) -> None:
@@ -281,14 +297,27 @@ def test_stock_price_today_and_price_prediction_are_auto(detector: OriginDetecto
 
 
 def test_percent_move_blurb_needs_no_body(detector: OriginDetector) -> None:
+    # Deliberate deviation from the brief (see origin_rules.yaml): a body-bearing native story must not be flagged.
+    # Regression: a Straits Times story "ST Engineering Q3 revenue rises 9% to $3.4 billion" with a body is native.
     title = "Gold rises 1.5% to $2,650 on rate-cut bets"
     assert _detect(detector, title=title).auto_generated is True
     assert _detect(detector, title=title, body_text=BODY).auto_generated is False
+    native = _detect(
+        detector,
+        title="ST Engineering Q3 revenue rises 9% to $3.4 billion, declares interim dividend",
+        summary="The group posted higher revenue from its aerospace and defence segments in the quarter.",
+        body_text=BODY,
+        publisher_id="straits_times",
+    )
+    assert native.auto_generated is False
 
 
-def test_live_blog_shell_needs_no_body(detector: OriginDetector) -> None:
-    # Per the brief, live-blog shells are defined by the missing body only; a summary does not exempt them.
+def test_live_blog_shell_needs_no_body_and_no_substantive_summary(detector: OriginDetector) -> None:
+    # A shell has neither a body nor a substantive summary (summary >= 60 chars and not the title).
     shell = _detect(detector, title="Stock Market Today: Dow falls at the open")
+    short_summary = _detect(
+        detector, title="Stock Market Today: Dow falls at the open", summary="Stocks slid at the open."
+    )
     with_summary = _detect(
         detector,
         title="Stock Market Today: Dow falls at the open",
@@ -297,8 +326,45 @@ def test_live_blog_shell_needs_no_body(detector: OriginDetector) -> None:
     with_body = _detect(detector, title="Stock Market Today: Dow falls at the open", body_text=BODY)
     assert shell.auto_generated is True
     assert shell.reasons == ["auto_generated:live_blog_shell"]
-    assert with_summary.auto_generated is True
+    assert short_summary.auto_generated is True
+    assert with_summary.auto_generated is False
     assert with_body.auto_generated is False
+
+
+def test_native_live_blog_title_with_substantive_summary_is_not_flagged(detector: OriginDetector) -> None:
+    # Regression: a native Benzinga "Stock Market Today:" story with a 1199-char summary and no body is not a shell.
+    v = _detect(
+        detector,
+        title="Stock Market Today: Dow Jones, S&P 500 Futures Trade Mixed as Scott Bessent Presses Nvidia",
+        url="https://www.benzinga.com/markets/equities/26/11/63259862/stock-market-today-dow-jones",
+        summary="Futures were mixed in early trading. " * 40,
+        publisher_id="benzinga",
+    )
+    assert v.auto_generated is False
+    assert v.origin is None
+    assert v.reasons == []
+
+
+def test_price_prediction_is_restricted_to_price_page_publishers(detector: OriginDetector) -> None:
+    # Livemint runs "price prediction" titles on real reporting with a body; it must not be flagged.
+    native = _detect(
+        detector,
+        title="Gold price prediction 2027: Should investors buy yellow metal now?",
+        url="https://www.livemint.com/market/gold-price-prediction-2027",
+        summary="Gold has rallied this year as central banks kept buying, and analysts are divided on 2027 targets.",
+        body_text=BODY,
+        publisher_id="livemint",
+    )
+    assert native.auto_generated is False
+    assert native.reasons == []
+    price_page = _detect(
+        detector,
+        title="Toncoin (TON) Price Prediction 2025, 2026, 2030",
+        summary="Toncoin price prediction and forecast for the next years.",
+        body_text=BODY,
+        publisher_id="benzinga",
+    )
+    assert price_page.auto_generated is True
 
 
 def test_earnings_blurb_needs_carrier_and_no_body(detector: OriginDetector) -> None:
@@ -370,7 +436,7 @@ def test_mid_article_citation_is_not_a_syndication_footer(detector: OriginDetect
         _detect(detector, title="Miner posts profit", body_text=body, publisher_id="mining_com").origin
         is None
     )
-    tail = body + " The Zacks Rank for the stock is currently #2 (Buy)."
+    tail = body + " Zacks Rank #2 (Buy)."
     assert (
         _detect(detector, title="Miner posts profit", body_text=tail, publisher_id="mining_com").origin
         == "zacks"

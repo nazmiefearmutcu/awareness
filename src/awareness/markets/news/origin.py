@@ -48,13 +48,13 @@ class _Origin:
     author: tuple[re.Pattern[str], ...]
     url_patterns: tuple[re.Pattern[str], ...]
     footer: tuple[re.Pattern[str], ...]
-    brand_footer: tuple[re.Pattern[str], ...]
     title_carrier: tuple[re.Pattern[str], ...]
 
 
 @dataclass(frozen=True)
 class _Auto:
     id: str
+    publishers: frozenset[str]
     title: tuple[re.Pattern[str], ...]
     text: tuple[re.Pattern[str], ...]
     require: frozenset[str]
@@ -82,7 +82,6 @@ class OriginDetector:
             author=_compile(raw.get("author")),
             url_patterns=_compile(raw.get("url_patterns")),
             footer=_compile(raw.get("footer")),
-            brand_footer=_compile(raw.get("brand_footer")),
             title_carrier=_compile(raw.get("title_carrier")),
         )
 
@@ -90,6 +89,7 @@ class OriginDetector:
     def _load_auto(raw: dict[str, Any]) -> _Auto:
         return _Auto(
             id=str(raw["id"]),
+            publishers=frozenset(raw.get("publisher_ids") or []),
             title=_compile([raw["title"]] if raw.get("title") else []),
             text=_compile([raw["text"]] if raw.get("text") else []),
             require=frozenset(raw.get("require") or []),
@@ -128,13 +128,9 @@ class OriginDetector:
                 found.append(f"syndicated:{rule.id}(author)")
             if _any(rule.url_patterns, url):
                 found.append(f"syndicated:{rule.id}(url)")
-            # Footer phrases may sit in the summary or the body tail. Bare brand names are body-tail only, so a
-            # native summary that cites a brand ("MarketBeat data shows ...") is never flagged as syndicated.
-            if (
-                _any(rule.footer, summary)
-                or _any(rule.footer, body_tail)
-                or _any(rule.brand_footer, body_tail)
-            ):
+            # Footer phrases may sit in the summary or the body tail. Brand names are never matched: a brand cited
+            # in a native summary or body ("MarketBeat data shows ...") is a source citation, not a syndication marker.
+            if _any(rule.footer, summary) or _any(rule.footer, body_tail):
                 found.append(f"syndicated:{rule.id}(footer)")
             if carrier and _any(rule.title_carrier, title):
                 found.append(f"syndicated:{rule.id}(title)")
@@ -147,7 +143,7 @@ class OriginDetector:
         has_body = bool(body)
         has_summary = len(summary) >= _SUBSTANTIVE_SUMMARY_CHARS and summary != title
         for rule in self._auto:
-            if not self._auto_conditions_hold(rule.require, has_body, has_summary, carrier):
+            if not self._auto_applies(rule, publisher_id, has_body, has_summary, carrier):
                 continue
             hit = _any(rule.title, title) or _any(rule.text, f"{title} {summary}")
             if hit:
@@ -157,14 +153,16 @@ class OriginDetector:
         return OriginVerdict(origin=origin, auto_generated=auto, reasons=reasons)
 
     @staticmethod
-    def _auto_conditions_hold(
-        require: frozenset[str], has_body: bool, has_summary: bool, carrier: bool
+    def _auto_applies(
+        rule: _Auto, publisher_id: str | None, has_body: bool, has_summary: bool, carrier: bool
     ) -> bool:
-        if "no_body" in require and has_body:
+        if rule.publishers and publisher_id not in rule.publishers:
             return False
-        if "no_summary" in require and has_summary:
+        if "no_body" in rule.require and has_body:
             return False
-        return not ("carrier" in require and not carrier)
+        if "no_summary" in rule.require and has_summary:
+            return False
+        return not ("carrier" in rule.require and not carrier)
 
 
 @lru_cache(maxsize=1)
