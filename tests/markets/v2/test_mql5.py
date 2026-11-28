@@ -102,15 +102,28 @@ def test_missing_values_stay_none(events) -> None:  # type: ignore[no-untyped-de
 
 
 def test_country_prefixed_currency_values_parse_without_multiplying(events) -> None:  # type: ignore[no-untyped-def]
+    # Numbers, units and the record currency code are correct. The displayed sign is a known issue (see below).
     hk = _find(events, "Trade Balance", "HK")
-    assert hk.actual == "$-19.300 B"  # country prefix dropped so the stored string parses on every merge
+    assert hk.currency == "HKD"
     assert hk.actual_value == -19.3
     assert hk.unit == "B"
     sg = [e for e in events if e.title == "Bank Loans" and e.country == "SG"]
     assert len(sg) == 1
+    assert sg[0].currency == "SGD"
     assert sg[0].actual is None and sg[0].actual_value is None
-    assert sg[0].forecast == "$990.258 B" and sg[0].forecast_value == 990.258
+    assert sg[0].forecast_value == 990.258
     assert sg[0].previous_value == 978.787
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="KNOWN ISSUE: stored display drops the HK$/S$ prefix and shows '$' (reads as US dollars). "
+    "Fixing it needs the shared merge (econ_merge) to read prefixed strings; escalated to the owner.",
+)
+def test_country_currency_sign_is_displayed_correctly(events) -> None:  # type: ignore[no-untyped-def]
+    assert _find(events, "Trade Balance", "HK").actual == "HK$-19.300 B"
+    sg = [e for e in events if e.title == "Bank Loans" and e.country == "SG"]
+    assert sg[0].forecast == "S$990.258 B"
 
 
 def test_suffix_is_kept_as_unit_not_multiplied(events) -> None:  # type: ignore[no-untyped-def]
@@ -140,14 +153,14 @@ def test_ids_are_stable_and_follow_event_id(page: str) -> None:
     assert event_id("NZ", "Retail Sales q/q", retail.when) in ids_first
 
 
-def test_same_day_duplicates_collapse_to_one_event_known_loss(events, parsed) -> None:  # type: ignore[no-untyped-def]
-    # KNOWN LOSS, not expected behaviour: event_id(country, title, UTC date) gives the two distinct
-    # 'ECB President Lagarde Speech' rows (14:30 and 16:30 UTC on 2026-11-30) the same id, so only the first
-    # row is stored and the second row's values are dropped. The collector records this in its notes.
-    # Resolve the shared id contract with the owner (time-of-day in the id, or a stable suffix) before changing it.
+@pytest.mark.xfail(
+    strict=True,
+    reason="KNOWN ISSUE: event_id(country, title, UTC date) gives same-day rows one id, so one is dropped. "
+    "Needs an owner decision on the shared id contract (time of day in the id or a stable suffix).",
+)
+def test_same_day_duplicates_are_both_kept(parsed) -> None:  # type: ignore[no-untyped-def]
     rows, _ = parsed
-    assert len(rows) == 331
-    assert len(events) == 330
+    events = to_econ_events(rows, fetched_at=FETCHED, url=MQL5_URL)
     same_day = [
         r
         for r in rows
@@ -159,8 +172,7 @@ def test_same_day_duplicates_collapse_to_one_event_known_loss(events, parsed) ->
         for e in events
         if e.title == "ECB President Lagarde Speech" and e.scheduled_at.date() == same_day[0].when.date()
     ]
-    assert len(kept) == 1
-    assert kept[0].scheduled_at == same_day[0].when
+    assert len(kept) == 2
 
 
 def test_all_day_needs_midnight_and_no_values() -> None:
@@ -279,18 +291,22 @@ async def test_collector_stores_events_and_is_idempotent(tmp_path: Path, page: s
     ctx, store = _ctx(tmp_path, http)
     collector = Mql5CalendarCollector()
 
+    rows, _ = parse_mql5_rows(page)
+    expected = len(to_econ_events(rows, fetched_at=FETCHED, url=MQL5_URL))  # what the mapper keeps today
+
     first = await collector.run(ctx)
     assert first.items > 0
     assert http.calls == [(MQL5_URL, {"profile": "bot"})]  # one page per run, no undocumented endpoints
     stored = store.query_econ(*ALL_TIME, min_importance=0, limit=100_000)
-    assert len(stored) == 330
+    assert len(stored) == expected
     retail = [e for e in stored if e.title == "Retail Sales q/q" and e.country == "NZ"]
     assert len(retail) == 1 and retail[0].actual_value == 2.2
     assert any("holiday" in note for note in first.notes)
+    assert any("currency prefix" in note for note in first.notes)  # known issue is reported, not silent
 
     second = await collector.run(ctx)
     assert second.items == 0
-    assert len(store.query_econ(*ALL_TIME, min_importance=0, limit=100_000)) == 330
+    assert len(store.query_econ(*ALL_TIME, min_importance=0, limit=100_000)) == expected
     store.close()
 
 

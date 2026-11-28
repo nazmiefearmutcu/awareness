@@ -110,6 +110,7 @@ class _Scan:
     rows: list[Mql5Row]
     counters: dict[str, int]
     unknown_slugs: list[str]
+    prefix_dropped: int = 0
 
 
 def _numeric_text(shown: str) -> str:
@@ -127,16 +128,26 @@ def _shown(raw: str) -> str | None:
     """Stored display value: zero-width spaces removed (the page puts one after each currency sign), prefix and
     unknown currency sign dropped so every stored string parses back to the same number and unit on every merge.
 
-    The shared merge recomputes ``unit`` from these strings, so a string ``parse_value`` cannot read would drop
-    the unit on the next run. Dropping the prefix (``HK$`` -> ``$``) keeps the number and suffix intact.
+    KNOWN ISSUE (misstated currency sign): the shared merge recomputes ``unit`` and the numeric values from these
+    strings, and ``parse_value`` cannot read ``HK$-19.300 B``, so keeping the prefix would drop the value and unit
+    on the next run. Dropping it makes ``HK$`` / ``S$`` / ``Mex$`` display as ``$``, which reads as US dollars.
+    The record's ``currency`` field keeps the true code (HKD, SGD, MXN). Fixing this needs the shared merge
+    (``econ_merge``) to read prefixed strings, which is outside this task; escalated to the owner.
     """
     return display(_numeric_text(display(raw.replace(_ZERO_WIDTH, "")) or "")) or None
+
+
+def _prefix_dropped(raw: str) -> bool:
+    """True when ``_shown`` drops a country prefix or an unknown currency sign from this raw value."""
+    cleaned = display(raw.replace(_ZERO_WIDTH, "")) or ""
+    return _numeric_text(cleaned) != cleaned
 
 
 def _scan(html_text: str) -> _Scan:
     counters = {"holidays": 0, "unknown_country": 0, "malformed": 0}
     unknown: set[str] = set()
     rows: list[Mql5Row] = []
+    prefix_dropped = 0
     if not html_text or not html_text.strip():
         return _Scan(rows, counters, [])
     try:
@@ -166,7 +177,8 @@ def _scan(html_text: str) -> _Scan:
             counters["malformed"] += 1
             continue
         tail = link.tail or ""
-        values = {key.lower(): _shown(val) for key, val in _VALUE_RE.findall(tail)}
+        found = _VALUE_RE.findall(tail)
+        values = {key.lower(): _shown(val) for key, val in found}
         leftover = re.sub(r"[\s,]", "", _VALUE_RE.sub("", tail))
         if leftover:
             counters["malformed"] += 1
@@ -181,6 +193,8 @@ def _scan(html_text: str) -> _Scan:
             counters["unknown_country"] += 1
             unknown.add(slug)
             continue
+        if any(_prefix_dropped(val) for _, val in found):
+            prefix_dropped += 1
         rows.append(
             Mql5Row(
                 when=when,
@@ -193,7 +207,7 @@ def _scan(html_text: str) -> _Scan:
                 previous=values.get("previous"),
             )
         )
-    return _Scan(rows, counters, sorted(unknown))
+    return _Scan(rows, counters, sorted(unknown), prefix_dropped)
 
 
 def parse_mql5_rows(html: str) -> tuple[list[Mql5Row], dict[str, int]]:
@@ -273,6 +287,11 @@ class Mql5CalendarCollector:
             raise FetchError(MQL5_URL, response.status, "no calendar rows parsed (layout changed?)")
         events = to_econ_events(scan.rows, fetched_at=response.fetched_at, url=MQL5_URL)
         notes = _skipped_note(scan.counters, scan.unknown_slugs)
+        if scan.prefix_dropped:
+            notes.append(
+                f"{scan.prefix_dropped} row(s) stored without their currency prefix (HK$, S$, Mex$ etc. shown as $): "
+                "values and units are right, the displayed sign is not; see the record currency field"
+            )
         collapsed = len(scan.rows) - len(events)
         if collapsed:
             notes.append(
