@@ -20,6 +20,7 @@ and noted, never moved forward. A 401/403/429 that persists after one crumb refr
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -35,11 +36,13 @@ from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError
 from awareness.markets.models import CorpEvent, ProviderRef
 
+log = logging.getLogger(__name__)
+
 PROVIDER = "yahoo"
 COOKIE_URL = "https://fc.yahoo.com"
 CRUMB_URL = "https://query2.finance.yahoo.com/v1/test/getcrumb"
 QUOTE_SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary"
-MODULES = "calendarEvents,earnings,earningsHistory,summaryDetail"
+MODULES = "calendarEvents,earnings,earningsHistory,summaryDetail,price"
 CRUMB_TTL_S = 6 * 3600
 PACE_S = 1.0
 TIMEOUT_S = 15.0
@@ -136,6 +139,7 @@ def _earnings_event(
     calendar: Any,
     *,
     symbol: str,
+    company: str = "",
     provider: ProviderRef,
     today: date,
     history: list[dict[str, Any]],
@@ -174,7 +178,7 @@ def _earnings_event(
         id=corp_event_id("earnings", symbol, day),
         type="earnings",
         symbol=symbol,
-        company=symbol,  # quoteSummary carries no company name; a stored company name wins on merge
+        company=company,  # from the price module; "" when absent so another provider's name wins on merge
         date=day,
         status=status,
         fields=fields,
@@ -188,6 +192,7 @@ def _dividend_event(
     summary: Any,
     *,
     symbol: str,
+    company: str = "",
     provider: ProviderRef,
     today: date,
     notes: list[str],
@@ -216,13 +221,23 @@ def _dividend_event(
         id=corp_event_id("dividend", symbol, ex_day, PROVIDER),
         type="dividend",
         symbol=symbol,
-        company=symbol,
+        company=company,
         date=ex_day,
         status="confirmed",
         fields=fields,
         sources=[provider],
         updated_at=provider.fetched_at,
     )
+
+
+def _company_name(result: Any) -> str:
+    """Company name from the ``price`` module (longName, else shortName); "" when Yahoo gave none."""
+    price = _node(result, "price")
+    for key in ("longName", "shortName"):
+        value = _node(price, key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
 
 
 def _parse(
@@ -236,16 +251,18 @@ def _parse(
     provider = ProviderRef(provider=PROVIDER, url=url, fetched_at=fetched_at)
     calendar = _node(result, "calendarEvents")
     history = _eps_history(result)
+    company = _company_name(result)
     events: list[CorpEvent] = []
     earnings = _earnings_event(
-        calendar, symbol=symbol, provider=provider, today=today, history=history, notes=notes
+        calendar, symbol=symbol, company=company, provider=provider, today=today, history=history, notes=notes
     )
     if earnings is not None:
         events.append(earnings)
     elif history:
         notes.append(f"{symbol}: {len(history)} past quarters not stored (no upcoming earnings event)")
     dividend = _dividend_event(
-        calendar, _node(result, "summaryDetail"), symbol=symbol, provider=provider, today=today, notes=notes
+        calendar, _node(result, "summaryDetail"), symbol=symbol, company=company, provider=provider, today=today,
+        notes=notes,
     )
     if dividend is not None:
         events.append(dividend)
@@ -334,10 +351,13 @@ def _valid_crumb(crumb: str) -> bool:
 
 
 async def _new_session(client: httpx.AsyncClient, pace: _Pace) -> _Session:
-    await pace.wait()
-    await client.get(COOKIE_URL)  # answers 404 but sets the A3 cookie; the status is not used
-    await pace.wait()
-    response = await client.get(CRUMB_URL)
+    try:
+        await pace.wait()
+        await client.get(COOKIE_URL)  # answers 404 but sets the A3 cookie; the status is not used
+        await pace.wait()
+        response = await client.get(CRUMB_URL)
+    except httpx.TransportError as exc:
+        raise FetchError(CRUMB_URL, None, f"{type(exc).__name__}: {exc}"[:300]) from exc
     crumb = response.text.strip() if response.status_code == 200 else ""
     if not _valid_crumb(crumb):
         raise FetchError(CRUMB_URL, response.status_code, "no usable crumb")
@@ -385,7 +405,11 @@ class YahooCorporateCollector:
         refreshed = False
         while True:
             await pace.wait()
-            response = await client.get(url, params={"modules": MODULES, "crumb": session.crumb})
+            try:
+                response = await client.get(url, params={"modules": MODULES, "crumb": session.crumb})
+            except httpx.TransportError as exc:  # one symbol's timeout is a note, not the end of the run
+                log.warning("yahoo quoteSummary %s failed: %s", symbol, exc)
+                return None, 0, session
             if response.status_code == 200:
                 try:
                     return response.json(), 200, session

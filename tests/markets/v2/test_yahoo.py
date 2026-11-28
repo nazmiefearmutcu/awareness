@@ -342,7 +342,7 @@ async def test_collector_stores_events_and_uses_bot_ua_and_crumb(tmp_path: Path)
     assert recorder.accept_headers == {"*/*"}  # no Accept: application/json header
     assert all(params.get("crumb") == "crumbabcdef1" for params in recorder.quote_params)
     assert all(
-        params.get("modules") == "calendarEvents,earnings,earningsHistory,summaryDetail"
+        params.get("modules") == "calendarEvents,earnings,earningsHistory,summaryDetail,price"
         for params in recorder.quote_params
     )
     assert sleeps.calls and all(s == 1.0 for s in sleeps.calls)
@@ -530,3 +530,13 @@ async def test_collector_no_symbols_returns_empty_result(tmp_path: Path) -> None
     result = await collector.run(_ctx(tmp_path, store))
     assert result.items == 0
     assert recorder.quote_calls == []
+
+
+def test_company_name_from_price_module_and_blank_without_it() -> None:
+    base = {"quoteSummary": {"result": [{"calendarEvents": {"earnings": {
+        "earningsDate": [{"raw": 1797292800}], "isEarningsDateEstimate": False}}}], "error": None}}
+    no_name = parse_quote_summary(base, symbol="AAPL", fetched_at=NOW, url="u", today=date(2026, 11, 29))
+    assert no_name and no_name[0].company == ""  # never the ticker: a later provider's name wins on merge
+    base["quoteSummary"]["result"][0]["price"] = {"longName": "Apple Inc.", "shortName": "Apple"}
+    named = parse_quote_summary(base, symbol="AAPL", fetched_at=NOW, url="u", today=date(2026, 11, 29))
+    assert named[0].company == "Apple Inc."
