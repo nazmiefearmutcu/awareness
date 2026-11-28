@@ -481,6 +481,7 @@ class _Walk:
     )  # per requested day: "ok" (2xx) or "nofile" (403/404)
     written: int = 0
     skipped_pricing: int = 0
+    late_entries: int = 0
     days_with_index: int = 0
     refused_days: int = 0
     refused_url: str = ""
@@ -517,7 +518,12 @@ async def _walk_window(
             continue
         walk.outcomes[day] = "ok"
         walk.days_with_index += 1
-        n, skipped = _apply_day(ctx.store, deals, issuers, parse_daily_index(result.text), result.fetched_at)
+        rows = parse_daily_index(result.text)
+        current = [row for row in rows if (day - row.filed).days <= PRICING_LOOKBACK_DAYS]
+        walk.late_entries += len(rows) - len(
+            current
+        )  # old filings re-listed in a later index: not new events
+        n, skipped = _apply_day(ctx.store, deals, issuers, current, result.fetched_at)
         walk.written += n
         walk.skipped_pricing += skipped
     return walk
@@ -567,6 +573,11 @@ class SecIpoCollector:
         if stale:
             notes.append(
                 f"sec_ipo: {len(stale)} pending deals older than {PRICING_LOOKBACK_DAYS} days closed"
+            )
+        if walk.late_entries:
+            notes.append(
+                f"sec_ipo: {walk.late_entries} index rows dated more than {PRICING_LOOKBACK_DAYS} days before "
+                "their index day were ignored"
             )
         if walk.skipped_pricing:
             notes.append(

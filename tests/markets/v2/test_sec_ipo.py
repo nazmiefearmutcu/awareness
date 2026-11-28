@@ -644,3 +644,22 @@ async def test_supersede_in_one_run_stores_closed_deal_and_ends_kv_on_new_deal(m
     current = ctx.store.get_corp(corp_event_id("ipo", None, date(2026, 11, 2), "cik:2013320"))
     assert current is not None and current.status == "filed" and current.date == date(2026, 11, 2)
     assert load_deals(ctx.store)[2013320].first_filed == date(2026, 11, 2)
+
+
+@pytest.mark.asyncio
+async def test_index_row_dated_long_before_its_index_day_opens_no_deal(make_ctx) -> None:
+    # The live index of 2026-11-06 re-lists an S-1 dated 2021-12-10. This synthetic line has the same layout;
+    # it must not become a pending deal that is then stale-closed with a 2021 date.
+    late_line = (
+        "S-1              LATE REGISTRANT CO                 555001     20211210    edgar/data/555001/x.txt"
+    )
+    body = _read("20261104").rstrip("\n") + "\n" + late_line + "\n"
+    fetcher = FakeFetcher({"20261104": body.encode("utf-8")})
+    ctx = make_ctx(fetcher, now=datetime(2026, 11, 4, 12, 0, tzinfo=UTC))
+    ctx.store.kv_set(LAST_DAY_KEY, "2026-11-03")
+    result = await SecIpoCollector().run(ctx)
+    deals = load_deals(ctx.store)
+    assert 555001 not in deals
+    assert ctx.store.query_corp(date(2021, 1, 1), date(2022, 1, 1), types=["ipo"]) == []
+    assert 2128984 in deals  # the same day's current rows still apply
+    assert any("dated more than 365 days" in n for n in result.notes)
