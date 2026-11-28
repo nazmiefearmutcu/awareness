@@ -183,7 +183,9 @@ def batch_verdict(text: str) -> tuple[str, str | None]:
     if inner is None:
         return _VERDICT_UNRECOGNISED, None
     if inner[0] != RESULT_MARKER:
-        return _VERDICT_NO_LINK, None
+        # An unknown result shape is not a verifiable "no link" answer (the marker may have changed or it may be
+        # an error payload): never cache it permanently; it counts toward the failure streak instead.
+        return _VERDICT_UNRECOGNISED, None
     publisher = _valid_publisher_url(inner[1]) if len(inner) >= 2 else None
     if publisher is None:
         return _VERDICT_UNRECOGNISED, None
@@ -396,7 +398,7 @@ class GoogleNewsDecoder:
                 OUTCOME_NO_URL,
             ):  # verifiable provider answers: the transport is healthy
                 consecutive_failures = 0
-            elif outcome == OUTCOME_FAILED:  # only transport errors and 5xx count toward the pause
+            elif outcome in (OUTCOME_FAILED, OUTCOME_UNRECOGNISED):  # a wall of consent/interstitial pages pauses too
                 consecutive_failures += 1
                 if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
                     self._pause_after_failures(consecutive_failures)

@@ -256,7 +256,7 @@ CONSENT_PAGE = (
 )
 
 
-def test_verifiable_no_link_answer_is_cached_as_empty_and_not_refetched() -> None:
+def test_unknown_result_shape_is_not_cached_and_is_retried() -> None:
     calls: list[httpx.Request] = []
     kv = FakeKV()
 
@@ -276,8 +276,8 @@ def test_verifiable_no_link_answer_is_cached_as_empty_and_not_refetched() -> Non
             await dec.aclose()
 
     assert asyncio.run(run()) == (None, None)
-    assert kv.data[f"{KV_DECODED_PREFIX}{AID_0}"] == ""
-    assert len(calls) == 2  # GET + POST once; the second decode came from the cached no-link answer
+    assert f"{KV_DECODED_PREFIX}{AID_0}" not in kv.data  # an unknown shape is never a permanent answer
+    assert len(calls) == 4  # GET + POST on both decodes
 
 
 @pytest.mark.parametrize("via_consent_redirect", [False, True])
@@ -306,7 +306,7 @@ def test_consent_page_is_not_cached_and_next_decode_retries(via_consent_redirect
     assert len(calls) == (4 if via_consent_redirect else 2)  # both decodes hit the network again
 
 
-def test_consent_pages_in_one_batch_do_not_pause_the_decoder() -> None:
+def test_consent_pages_in_one_batch_pause_the_decoder() -> None:
     kv = FakeKV()
     calls: list[httpx.Request] = []
     aids = [AID_0, AID_1, "CBMiAAA1", "CBMiBBB2"]
@@ -323,9 +323,9 @@ def test_consent_pages_in_one_batch_do_not_pause_the_decoder() -> None:
             await dec.aclose()
 
     assert asyncio.run(run()) == {}
-    assert len(calls) == len(aids)  # every id was tried; none counted as a failure streak
-    assert KV_PAUSED_UNTIL not in kv.data
-    assert not any(k.startswith(KV_DECODED_PREFIX) for k in kv.data)
+    assert len(calls) == 3  # three unrecognised answers in a row stop the batch
+    assert KV_PAUSED_UNTIL in kv.data  # ...and pause the decoder
+    assert not any(k.startswith(KV_DECODED_PREFIX) for k in kv.data)  # never cached as a permanent answer
 
 
 def test_transient_500_is_not_cached() -> None:
