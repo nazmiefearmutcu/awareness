@@ -1,0 +1,30 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 19, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+424B4            Anthropic, PBC                                                2130357     20261119    edgar/data/2130357/0001628280-26-074944.txt                                                
+424B4            Eastern International Ltd.                                    2013320     20261119    edgar/data/2013320/0001493152-26-053278.txt                                                
+424B4            Medline Inc.                                                  2046386     20261119    edgar/data/2046386/0001193125-26-468586.txt                                                
+F-1/A            AM PM Group Ltd                                               2049323     20261119    edgar/data/2049323/0001213900-26-122098.txt                                                
+F-1/A            TFP Group Ltd                                                 2128185     20261119    edgar/data/2128185/0001628280-26-075089.txt                                                
+RW               Bitwise Aptos ETF                                             2059135     20261119    edgar/data/2059135/0001213900-26-122063.txt                                                
+S-1              Conexeu Sciences Inc.                                         2066836     20261119    edgar/data/2066836/0001062993-26-006205.txt                                                
+S-1              DATA I/O CORP                                                 351998      20261119    edgar/data/351998/0001193125-26-468831.txt                                                
+S-1              Zeno42 Inc.                                                   2136881     20261119    edgar/data/2136881/0001096906-26-001825.txt                                                
+S-1/A            BirchBioMed Inc.                                              1670747     20261119    edgar/data/1670747/0001493152-26-053312.txt                                                
+S-1/A            Crestone Strategic Capital Acquisition Corp                   2136449     20261119    edgar/data/2136449/0001493152-26-053189.txt                                                
+S-1/A            MED-X, INC.                                                   1620704     20261119    edgar/data/1620704/0001477932-26-007188.txt                                                
+S-1/A            SB Energy, Inc.                                               2133037     20261119    edgar/data/2133037/0001628280-26-075026.txt                                                
+1                OX Delta LLC                                                  2166156     20260911    edgar/data/2166156/9999999997-26-001775.txt                                                
+1                OX Gamma LLC                                                  2166157     20260911    edgar/data/2166157/9999999997-26-001776.txt                                                
+1-A-W            SPARK FUND ONE LLC                                            2041773     20261119    edgar/data/2041773/0002041773-26-000004.txt                                                
+10-12G           Pretium Housing Income Trust                                  2163809     20261119    edgar/data/2163809/0001104659-26-130190.txt                                                
+10-12G           Tristar Marble Group Ltd.                                     2139596     20261119    edgar/data/2139596/0001477932-26-007179.txt                                                
+10-D             CFCRE 2016-C6 Mortgage Trust                                  1685854     20261119    edgar/data/1685854/0001888524-26-020574.txt                                                

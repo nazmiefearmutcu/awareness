@@ -1,0 +1,29 @@
+Description:           Daily Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    Nov 16, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+ 
+ 
+ 
+Form Type   Company Name                                                  CIK
+      Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+424B4            Ocean Power Technologies, Inc.                                1378140     20261116    edgar/data/1378140/0001493152-26-051974.txt                                                
+424B4            WINDWARD BIO GROUP AG                                         2145089     20261116    edgar/data/2145089/0001193125-26-461203.txt                                                
+424B4            vVARDIS Holding AG                                            1907709     20261116    edgar/data/1907709/0001140361-26-043938.txt                                                
+F-1              B & T Global Holding Ltd.                                     2156248     20261116    edgar/data/2156248/0001493152-26-051984.txt                                                
+F-1/A            Gold Stone Technical Inc.                                     2095509     20261116    edgar/data/2095509/0001213900-26-120404.txt                                                
+RW               EIR Biopharma, Inc.                                           1966774     20261116    edgar/data/1966774/0001520138-26-000488.txt                                                
+RW               Securetech Innovations, Inc.                                  1703157     20261116    edgar/data/1703157/0001703157-26-000018.txt                                                
+S-1              Core Specialty Insurance Holdings, Inc.                       1834261     20261116    edgar/data/1834261/0001628280-26-074231.txt                                                
+S-1              Medline Inc.                                                  2046386     20261116    edgar/data/2046386/0001193125-26-461946.txt                                                
+S-1/A            Agility Robotics, Inc.                                        2074973     20261116    edgar/data/2074973/0001213900-26-120832.txt                                                
+S-1/A            Agility Robotics, Inc.                                        2074973     20261116    edgar/data/2074973/0001213900-26-120842.txt                                                
+S-1/A            Encore Medical, Inc.                                          1838003     20261116    edgar/data/1838003/0001104659-26-128582.txt                                                
+1-A              Mindarc AI Inc.                                               2161716     20261116    edgar/data/2161716/0002161716-26-000002.txt                                                
+1-A POS          HNO International, Inc.                                       1342916     20261116    edgar/data/1342916/0001342916-26-000073.txt                                                
+1-A POS          Medical Care Technologies Inc.                                1404593     20261116    edgar/data/1404593/0001099910-26-000312.txt                                                
+1-A/A            Qnetic Corp                                                   1959002     20261116    edgar/data/1959002/0001062993-26-006070.txt                                                
+1-A/A            Qnetic Corp                                                   1959002     20261116    edgar/data/1959002/0001062993-26-006072.txt                                                
+1-A/A            Qnetic Corp                                                   1959002     20261116    edgar/data/1959002/0001062993-26-006073.txt                                                
