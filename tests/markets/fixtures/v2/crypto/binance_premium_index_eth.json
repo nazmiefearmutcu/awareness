@@ -1,0 +1,10 @@
+{
+ "symbol": "ETHUSDT",
+ "markPrice": "1644.96467442",
+ "indexPrice": "1645.79209302",
+ "estimatedSettlePrice": "1641.42331473",
+ "lastFundingRate": "0.00008005",
+ "interestRate": "0.00010000",
+ "nextFundingTime": 1795910400000,
+ "time": 1795903282001
+}

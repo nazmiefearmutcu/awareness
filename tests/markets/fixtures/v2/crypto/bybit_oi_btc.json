@@ -1,0 +1,163 @@
+{
+ "retCode": 0,
+ "retMsg": "OK",
+ "result": {
+  "symbol": "BTCUSDT",
+  "category": "linear",
+  "list": [
+   {
+    "openInterest": "69944.45600000",
+    "singleOpenInterest": "34972.228",
+    "timestamp": "1795903200000"
+   },
+   {
+    "openInterest": "69982.88400000",
+    "singleOpenInterest": "34991.442",
+    "timestamp": "1795899600000"
+   },
+   {
+    "openInterest": "69855.61300000",
+    "singleOpenInterest": "34927.807",
+    "timestamp": "1795896000000"
+   },
+   {
+    "openInterest": "70009.77099999",
+    "singleOpenInterest": "35004.886",
+    "timestamp": "1795892400000"
+   },
+   {
+    "openInterest": "70032.31100000",
+    "singleOpenInterest": "35016.156",
+    "timestamp": "1795888800000"
+   },
+   {
+    "openInterest": "69948.22400000",
+    "singleOpenInterest": "34974.112",
+    "timestamp": "1795885200000"
+   },
+   {
+    "openInterest": "69963.10500000",
+    "singleOpenInterest": "34981.553",
+    "timestamp": "1795881600000"
+   },
+   {
+    "openInterest": "70334.45100000",
+    "singleOpenInterest": "35167.226",
+    "timestamp": "1795878000000"
+   },
+   {
+    "openInterest": "70320.46700000",
+    "singleOpenInterest": "35160.234",
+    "timestamp": "1795874400000"
+   },
+   {
+    "openInterest": "70307.63099999",
+    "singleOpenInterest": "35153.816",
+    "timestamp": "1795870800000"
+   },
+   {
+    "openInterest": "70278.20000000",
+    "singleOpenInterest": "35139.1",
+    "timestamp": "1795867200000"
+   },
+   {
+    "openInterest": "69350.73000000",
+    "singleOpenInterest": "34675.365",
+    "timestamp": "1795863600000"
+   },
+   {
+    "openInterest": "67696.76100000",
+    "singleOpenInterest": "33848.381",
+    "timestamp": "1795860000000"
+   },
+   {
+    "openInterest": "67705.21900000",
+    "singleOpenInterest": "33852.61",
+    "timestamp": "1795856400000"
+   },
+   {
+    "openInterest": "67388.67100000",
+    "singleOpenInterest": "33694.336",
+    "timestamp": "1795852800000"
+   },
+   {
+    "openInterest": "67634.47800000",
+    "singleOpenInterest": "33817.239",
+    "timestamp": "1795849200000"
+   },
+   {
+    "openInterest": "67832.24500000",
+    "singleOpenInterest": "33916.123",
+    "timestamp": "1795845600000"
+   },
+   {
+    "openInterest": "67953.06000000",
+    "singleOpenInterest": "33976.53",
+    "timestamp": "1795842000000"
+   },
+   {
+    "openInterest": "67763.53900000",
+    "singleOpenInterest": "33881.77",
+    "timestamp": "1795838400000"
+   },
+   {
+    "openInterest": "67712.67100000",
+    "singleOpenInterest": "33856.336",
+    "timestamp": "1795834800000"
+   },
+   {
+    "openInterest": "67634.60799999",
+    "singleOpenInterest": "33817.304",
+    "timestamp": "1795831200000"
+   },
+   {
+    "openInterest": "67506.75500000",
+    "singleOpenInterest": "33753.378",
+    "timestamp": "1795827600000"
+   },
+   {
+    "openInterest": "67593.72599999",
+    "singleOpenInterest": "33796.863",
+    "timestamp": "1795824000000"
+   },
+   {
+    "openInterest": "67613.63499999",
+    "singleOpenInterest": "33806.818",
+    "timestamp": "1795820400000"
+   },
+   {
+    "openInterest": "67764.70600000",
+    "singleOpenInterest": "33882.353",
+    "timestamp": "1795816800000"
+   },
+   {
+    "openInterest": "67662.81200000",
+    "singleOpenInterest": "33831.406",
+    "timestamp": "1795813200000"
+   },
+   {
+    "openInterest": "68051.47900000",
+    "singleOpenInterest": "34025.74",
+    "timestamp": "1795809600000"
+   },
+   {
+    "openInterest": "67948.46300000",
+    "singleOpenInterest": "33974.232",
+    "timestamp": "1795806000000"
+   },
+   {
+    "openInterest": "67796.17000000",
+    "singleOpenInterest": "33898.085",
+    "timestamp": "1795802400000"
+   },
+   {
+    "openInterest": "68180.55600000",
+    "singleOpenInterest": "34090.278",
+    "timestamp": "1795798800000"
+   }
+  ],
+  "nextPageCursor": "lastid%3D22361741%26lasttime%3D1795186800"
+ },
+ "retExtInfo": {},
+ "time": 1795903288654
+}
