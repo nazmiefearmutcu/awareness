@@ -14,6 +14,8 @@ from awareness.markets.models import IndicatorPoint, ProviderRef
 from awareness.markets.sentiment.indicators import _cboe_stamp
 from awareness.markets.sentiment.options import (
     BACKFILL_CURSOR_KEY,
+    FAILED_DAYS_KEY,
+    MAX_DAY_ATTEMPTS,
     NONPUBLISHED_KEY,
     PAGE_URL_TEMPLATE,
     CboeOptionsCollector,
@@ -371,3 +373,58 @@ async def test_history_keeps_last_400_days_after_first_import(tmp_path: Path) ->
     kept = store.query_indicator("cboe.skew", since=datetime(1990, 1, 1, tzinfo=UTC))
     assert all(p.ts >= FETCHED - timedelta(days=400) for p in kept)
     assert not any(p.ts.year == 1990 for p in kept)
+
+
+@pytest.mark.asyncio
+async def test_failed_backfill_day_is_requested_again_and_stored(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    http.scripted[TRADING_DAY] = [FetchError("x", 503, "unavailable"), _page_for(TRADING_DAY)]
+
+    # run 1: the backfill reaches TRADING_DAY and the daily page answers 503
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY in http.daily_days()
+    assert _cboe_stamp(TRADING_DAY) not in {p.ts for p in store.query_indicator("cboe.pc.total")}
+    assert TRADING_DAY.isoformat() not in set(store.kv_get(NONPUBLISHED_KEY) or [])
+    # the cursor stopped above the failed day, so the next run starts there
+    assert date.fromisoformat(store.kv_get(BACKFILL_CURSOR_KEY)) > TRADING_DAY
+
+    # run 2: the same day is requested again and stored once the page succeeds
+    http.calls.clear()
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY in http.daily_days()
+    assert _cboe_stamp(TRADING_DAY) in {p.ts for p in store.query_indicator("cboe.pc.total")}
+    assert TRADING_DAY.isoformat() not in (store.kv_get(FAILED_DAYS_KEY) or [])
+
+
+@pytest.mark.asyncio
+async def test_page_without_data_is_non_trading_after_repeated_attempts(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    holiday = "<html><body>Closed for the holiday</body></html>"  # no optionsData at all
+    http.scripted[TRADING_DAY] = [holiday] * MAX_DAY_ATTEMPTS
+    for _ in range(MAX_DAY_ATTEMPTS):
+        http.calls.clear()
+        await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+        assert TRADING_DAY in http.daily_days()
+
+    assert TRADING_DAY.isoformat() in set(store.kv_get(NONPUBLISHED_KEY) or [])
+    failed_days = {entry[0] for entry in store.kv_get(FAILED_DAYS_KEY) or []}
+    assert TRADING_DAY.isoformat() not in failed_days
+
+
+@pytest.mark.asyncio
+async def test_repeated_request_errors_give_up_without_blacklisting(tmp_path: Path) -> None:
+    store = MarketsStore(tmp_path / "m.sqlite")
+    http = FakeHttp()
+    http.scripted[TRADING_DAY] = [FetchError("x", 503, "unavailable")] * MAX_DAY_ATTEMPTS
+    results = []
+    for _ in range(MAX_DAY_ATTEMPTS):
+        results.append(await CboeOptionsCollector().run(_ctx(tmp_path, http, store)))
+
+    assert any("gave up" in note for note in results[-1].notes)
+    assert TRADING_DAY.isoformat() not in set(store.kv_get(NONPUBLISHED_KEY) or [])
+    # given up: later runs no longer ask for that day
+    http.calls.clear()
+    await CboeOptionsCollector().run(_ctx(tmp_path, http, store))
+    assert TRADING_DAY not in http.daily_days()

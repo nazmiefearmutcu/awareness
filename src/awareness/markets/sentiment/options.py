@@ -47,6 +47,11 @@ GRACE_DAYS = 2  # a day this recent may simply not be published yet; never recor
 BACKFILL_CURSOR_KEY = "cboe.pc.backfill_cursor"
 NONPUBLISHED_KEY = "cboe.pc.nonpublished"
 NONPUBLISHED_KEEP = 400
+FAILED_DAYS_KEY = "cboe.pc.failed_days"  # [day, attempts, kind] for days whose daily page keeps failing
+FAILED_KEEP = 400
+MAX_DAY_ATTEMPTS = 3  # failed requests for one day before it is given up (errors) or non-trading (no data)
+KIND_ERROR = "error"  # the request itself failed: HTTP error, timeout, cooldown
+KIND_NODATA = "nodata"  # the page answered without usable put/call data
 
 # CBOE ratio name -> indicator id (the six groups the spec binds; other products are not stored).
 RATIO_INDICATORS: dict[str, str] = {
@@ -246,62 +251,115 @@ class _RunState:
     today: date
     stored: set[date]
     nonpublished: set[date]
+    failed: dict[date, tuple[int, str]] = field(default_factory=dict)  # day -> (failed attempts, kind)
     seen: set[date] = field(default_factory=set)  # days already requested from the daily page this run
     pages_requested: int = 0
     items: int = 0
     successes: int = 0
     notes: list[str] = field(default_factory=list)
     nonpublished_changed: bool = False
+    failed_changed: bool = False
+
+
+def _load_failed(ctx: CollectorContext) -> dict[date, tuple[int, str]]:
+    failed: dict[date, tuple[int, str]] = {}
+    for raw in ctx.store.kv_get(FAILED_DAYS_KEY) or []:
+        try:
+            raw_day, attempts, kind = raw
+            failed[date.fromisoformat(str(raw_day))] = (int(attempts), str(kind))
+        except (TypeError, ValueError):
+            continue
+    return failed
+
+
+def _given_up(state: _RunState, day: date) -> bool:
+    """True when the daily page for ``day`` kept failing with request errors for MAX_DAY_ATTEMPTS runs."""
+    entry = state.failed.get(day)
+    return entry is not None and entry[1] == KIND_ERROR and entry[0] >= MAX_DAY_ATTEMPTS
+
+
+def _resolved(state: _RunState, day: date) -> bool:
+    """True when ``day`` needs no more requests: a weekend, stored, confirmed non-trading or given up."""
+    if not _is_weekday(day) or day in state.stored or day in state.nonpublished:
+        return True
+    return _given_up(state, day)
+
+
+def _record_failure(state: _RunState, day: date, kind: str) -> None:
+    """Count one failed request for ``day``.
+
+    A request error is retried until MAX_DAY_ATTEMPTS and then given up, never recorded as non-trading.
+    A page without usable data is retried the same way and recorded as non-trading once it is old enough
+    to be published, so a holiday is settled instead of being requested forever.
+    """
+    attempts = state.failed.get(day, (0, kind))[0] + 1
+    state.failed_changed = True
+    if (
+        kind == KIND_NODATA
+        and attempts >= MAX_DAY_ATTEMPTS
+        and day < state.today - timedelta(days=GRACE_DAYS)
+    ):
+        state.failed.pop(day, None)
+        state.nonpublished.add(day)
+        state.nonpublished_changed = True
+        return
+    state.failed[day] = (attempts, kind)
+    if kind == KIND_ERROR and attempts == MAX_DAY_ATTEMPTS:
+        state.notes.append(f"daily {day.isoformat()}: gave up after {attempts} failed attempts")
 
 
 async def _get_daily(
     state: _RunState, day: date, url: str
-) -> tuple[CboeDailySnapshot, list[IndicatorPoint]] | None:
-    """One request for the daily page; None (with a note) when the page is unusable."""
+) -> tuple[tuple[CboeDailySnapshot, list[IndicatorPoint]] | None, str | None]:
+    """One request for the daily page: ``((snapshot, points), None)``, or ``(None, failure kind)`` with a note."""
     try:
         res = await state.ctx.http.get(url, profile="bot")
-        snapshot = parse_cboe_daily_page(res.text)
-        if snapshot.page_date is None or not snapshot.ratios:
-            raise ValueError(snapshot.reason or "unusable daily page")
-        points = daily_page_points(snapshot, fetched_at=res.fetched_at, url=url)
-    except (FetchError, ValueError) as exc:
+    except FetchError as exc:
         state.notes.append(f"daily {day.isoformat()}: {exc}")
-        return None
-    return snapshot, points
+        return None, KIND_ERROR
+    snapshot = parse_cboe_daily_page(res.text)
+    if snapshot.page_date is None or not snapshot.ratios:
+        state.notes.append(f"daily {day.isoformat()}: {snapshot.reason or 'unusable daily page'}")
+        return None, KIND_NODATA
+    return (snapshot, daily_page_points(snapshot, fetched_at=res.fetched_at, url=url)), None
 
 
 async def _fetch_day(state: _RunState, day: date) -> None:
     """Fetch and store the daily page for ``day``; the page's own date decides the stored stamp.
 
     A page that reports another date for an old requested day is re-requested once in this run. Only
-    when the repeat reports another date as well is ``day`` recorded as non-trading. If the repeat fails
-    or matches the day, nothing is blacklisted and the day stays missing for the next run.
+    when the repeat reports another date as well is ``day`` recorded as non-trading. Every failed request
+    counts as an attempt for ``day``; until the day is stored, confirmed non-trading or given up, it stays
+    missing and is requested again on a later run.
     """
     state.seen.add(day)
     state.pages_requested += 1
     url = PAGE_URL_TEMPLATE.format(day=day.isoformat())
-    first = await _get_daily(state, day, url)
+    first, kind = await _get_daily(state, day, url)
     if first is None:
+        _record_failure(state, day, kind or KIND_ERROR)
         return
     snapshot, points = first
     state.items += state.ctx.store.upsert_indicator_points(points)
     state.successes += 1
     state.stored.add(snapshot.page_date)
-    if not _is_old_mismatch(state, day, snapshot.page_date):
-        return
-
-    state.pages_requested += 1
-    confirm = await _get_daily(state, day, url)
-    if confirm is None:
-        return  # unconfirmed: no blacklisting, the day is requested again on the next run
-    confirmed, confirmed_points = confirm
-    if confirmed.page_date != snapshot.page_date:
-        state.items += state.ctx.store.upsert_indicator_points(confirmed_points)
-        state.stored.add(confirmed.page_date)
-    if _is_old_mismatch(state, day, confirmed.page_date):
-        # The page shows another trading day twice for a requested non-trading day: remember it, don't re-ask.
-        state.nonpublished.add(day)
-        state.nonpublished_changed = True
+    if _is_old_mismatch(state, day, snapshot.page_date):
+        state.pages_requested += 1
+        confirm, confirm_kind = await _get_daily(state, day, url)
+        if confirm is None:
+            _record_failure(state, day, confirm_kind or KIND_ERROR)
+        else:
+            confirmed, confirmed_points = confirm
+            if confirmed.page_date != snapshot.page_date:
+                state.items += state.ctx.store.upsert_indicator_points(confirmed_points)
+                state.stored.add(confirmed.page_date)
+            if _is_old_mismatch(state, day, confirmed.page_date):
+                # The page shows another trading day twice for a requested non-trading day: remember it, don't re-ask.
+                state.nonpublished.add(day)
+                state.nonpublished_changed = True
+    if day in state.stored or day in state.nonpublished:
+        if state.failed.pop(day, None) is not None:
+            state.failed_changed = True
 
 
 def _is_old_mismatch(state: _RunState, day: date, page_date: date) -> bool:
@@ -312,7 +370,7 @@ def _is_old_mismatch(state: _RunState, day: date, page_date: date) -> bool:
 
 
 def _recent_missing(state: _RunState) -> list[date]:
-    """Up to :data:`RECENT_WANTED` business days before today that are neither stored nor non-trading.
+    """Up to :data:`RECENT_WANTED` business days before today that are not resolved yet.
 
     Today is excluded: the day's close is not published before the market shuts.
     """
@@ -324,39 +382,44 @@ def _recent_missing(state: _RunState) -> list[date]:
         if not _is_weekday(day):
             continue
         examined += 1
-        if day not in state.stored and day not in state.nonpublished:
+        if not _resolved(state, day):
             missing.append(day)
     return missing
 
 
-async def _backfill(state: _RunState) -> date:
-    """Walk backwards from the kv cursor, fetching up to :data:`BACKFILL_PER_RUN` missing business days."""
+async def _backfill(state: _RunState) -> tuple[date, date | None]:
+    """Walk backwards from the kv cursor, fetching up to BACKFILL_PER_RUN unresolved business days.
+
+    The cursor only moves over resolved days (stored, confirmed non-trading, given up, or weekends). A day
+    still unresolved after its request stops the cursor above it, so the next run starts there and requests
+    it again. The walk continues below it within this run's budget. Returns the new cursor and the
+    unresolved day that stopped it (None when nothing is pending).
+    """
     store = state.ctx.store
     raw = store.kv_get(BACKFILL_CURSOR_KEY)
     if raw:
-        cursor = date.fromisoformat(str(raw))
+        start = date.fromisoformat(str(raw))
     elif state.stored:
-        cursor = min(state.stored)
+        start = min(state.stored)
     else:
-        cursor = state.today
+        start = state.today
+    frontier = start
+    blocked: date | None = None
     fetched = 0
-    last: date | None = None
-    day = cursor - timedelta(days=1)
+    day = start - timedelta(days=1)
     while fetched < BACKFILL_PER_RUN and day >= PAGE_MIN_DATE:
-        if (
-            _is_weekday(day)
-            and day not in state.stored
-            and day not in state.nonpublished
-            and day not in state.seen
-        ):
+        if not _resolved(state, day) and day not in state.seen:
             await _fetch_day(state, day)
             fetched += 1
-            last = day
+        if _resolved(state, day):
+            if blocked is None:
+                frontier = day
+        elif blocked is None:
+            blocked = day
         day -= timedelta(days=1)
-    if last is None:
-        return cursor
-    store.kv_set(BACKFILL_CURSOR_KEY, last.isoformat())
-    return last
+    if frontier != start:
+        store.kv_set(BACKFILL_CURSOR_KEY, frontier.isoformat())
+    return frontier, blocked
 
 
 async def _history(state: _RunState, now: datetime) -> None:
@@ -385,10 +448,11 @@ async def _history(state: _RunState, now: datetime) -> None:
 class CboeOptionsCollector:
     """CBOE put/call ratios (daily page), SKEW and VVIX (history CSVs).
 
-    Each run: up to :data:`RECENT_WANTED` missing business days from the daily page, a bounded backfill
+    Each run: up to :data:`RECENT_WANTED` unresolved business days from the daily page, a bounded backfill
     walk while fewer than :data:`BACKFILL_TARGET` ``cboe.pc.total`` points are stored, and the SKEW/VVIX
-    history. A failing request is a note; when every request of the run fails the collector raises
-    :class:`FetchError` so the scheduler records provider health.
+    history. A day whose page failed is requested again on later runs until it is stored, confirmed
+    non-trading or given up. A failing request is a note; when every request of the run fails the collector
+    raises :class:`FetchError` so the scheduler records provider health.
     """
 
     name = "sent.cboe_options"
@@ -403,6 +467,7 @@ class CboeOptionsCollector:
             today=now.date(),
             stored=_stored_days(ratio_points),
             nonpublished=_load_nonpublished(ctx),
+            failed=_load_failed(ctx),
         )
 
         for day in _recent_missing(state):
@@ -410,14 +475,20 @@ class CboeOptionsCollector:
 
         if len(ratio_points) < BACKFILL_TARGET:
             before = state.pages_requested
-            cursor = await _backfill(state)
-            state.notes.append(
-                f"backfill: {state.pages_requested - before} extra day(s) fetched, cursor {cursor.isoformat()}"
-            )
+            cursor, blocked = await _backfill(state)
+            note = f"backfill: {state.pages_requested - before} extra day(s) fetched, cursor {cursor.isoformat()}"
+            if blocked is not None:
+                note += f"; stalled at {blocked.isoformat()}, requested again next run"
+            state.notes.append(note)
 
         if state.nonpublished_changed:
             kept = sorted(state.nonpublished)[-NONPUBLISHED_KEEP:]
             ctx.store.kv_set(NONPUBLISHED_KEY, [day.isoformat() for day in kept])
+        if state.failed_changed:
+            kept_failed = sorted(state.failed.items())[-FAILED_KEEP:]
+            ctx.store.kv_set(
+                FAILED_DAYS_KEY, [[day.isoformat(), attempts, kind] for day, (attempts, kind) in kept_failed]
+            )
 
         await _history(state, now)
 
