@@ -1,0 +1,9 @@
+{
+  "_note": "shape from Finnhub API docs, values illustrative",
+  "ipoCalendar": [
+    {"date": "2026-12-05", "exchange": "NASDAQ", "name": "Example Robotics Inc", "numberOfShares": 5000000, "price": "12.50", "status": "priced", "symbol": "EXRB", "totalSharesValue": 62500000},
+    {"date": "2026-12-09", "exchange": "NYSE", "name": "Sample Fund Trust", "numberOfShares": null, "price": "10.00-12.00", "status": "expected", "symbol": "", "totalSharesValue": null},
+    {"date": "2026-12-12", "exchange": "NASDAQ", "name": "Demo Mobility Ltd", "numberOfShares": 2000000, "price": null, "status": "filed", "symbol": null, "totalSharesValue": null},
+    {"date": "2026-12-15", "exchange": "NYSE", "name": "Withdrawn Co", "numberOfShares": null, "price": null, "status": "withdrawn", "symbol": "WDCO", "totalSharesValue": null}
+  ]
+}
