@@ -249,9 +249,12 @@ class Fetcher:
         max_retries: int = 3,
         timeout: float | None = None,
         guard_scope: str | None = None,
+        max_bytes: int | None = None,
     ) -> FetchResult:
         """GET with pacing, retries and HostGuard. ``guard_scope`` keeps refusals of one kind of request
-        (e.g. ``"article"`` page fetches) from cooling down the host's other requests (its feeds)."""
+        (e.g. ``"article"`` page fetches) from cooling down the host's other requests (its feeds).
+        ``max_bytes`` caps how much of the body is read from the wire: the stream is closed once that many
+        decoded bytes have arrived, so an oversized page is never fully downloaded."""
         return await self._request(
             "GET",
             url,
@@ -262,6 +265,7 @@ class Fetcher:
             max_retries=max_retries,
             timeout=timeout,
             guard_scope=guard_scope,
+            max_bytes=max_bytes,
         )
 
     async def post_json(
@@ -303,6 +307,7 @@ class Fetcher:
         timeout: float | None = None,
         json_body: Any = None,
         guard_scope: str | None = None,
+        max_bytes: int | None = None,
     ) -> FetchResult:
         host = urlsplit(url).hostname or ""
         self._check_guard(host, url, guard_scope)
@@ -321,13 +326,14 @@ class Fetcher:
             await self._pace(host)
             started = time.perf_counter()
             try:
-                response = await self._client.request(
+                response = await self._send(
                     method,
                     url,
                     params=params,
                     headers=req_headers,
-                    json=json_body,
+                    json_body=json_body,
                     timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
+                    max_bytes=max_bytes,
                 )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"[:300]
@@ -382,6 +388,49 @@ class Fetcher:
                 self._cool(host, self._rate_limit_cooldown(response.headers.get("retry-after")), "429 rate limited", guard_scope)
             raise FetchError(url, last_status, last_error)
         raise FetchError(url, last_status, last_error)  # pragma: no cover - loop always returns/raises
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Mapping[str, Any] | None,
+        headers: Mapping[str, str],
+        json_body: Any,
+        timeout: Any,
+        max_bytes: int | None,
+    ) -> httpx.Response:
+        """One HTTP exchange. Without ``max_bytes`` the body is read whole; with it, the body is streamed and
+        the connection is closed as soon as ``max_bytes`` decoded bytes have arrived."""
+        if max_bytes is None:
+            return await self._client.request(
+                method, url, params=params, headers=headers, json=json_body, timeout=timeout
+            )
+        request = self._client.build_request(
+            method, url, params=params, headers=headers, json=json_body, timeout=timeout
+        )
+        response = await self._client.send(request, stream=True)
+        buffer = bytearray()
+        try:
+            async for chunk in response.aiter_bytes():
+                room = max_bytes - len(buffer)
+                buffer.extend(chunk[:room])
+                if len(buffer) >= max_bytes:
+                    break
+        finally:
+            await response.aclose()
+        # The body is already decoded, so the encoding headers must not be applied a second time.
+        kept = [
+            (key, value)
+            for key, value in response.headers.multi_items()
+            if key.lower() not in {"content-encoding", "content-length", "transfer-encoding"}
+        ]
+        return httpx.Response(
+            response.status_code,
+            headers=kept,
+            content=bytes(buffer),
+            request=response.request,
+        )
 
     @staticmethod
     def _rate_limit_cooldown(retry_after: str | None) -> float:

@@ -374,7 +374,13 @@ async def test_fetch_meta_summary_success_and_call_options() -> None:
     assert summary.startswith("Regulators on Tuesday proposed new rules")
     url, kwargs = fetcher.calls[0]
     assert url == "https://example.com/a"
-    assert kwargs == {"profile": "bot", "guard_scope": "article", "timeout": 12, "max_retries": 1}
+    assert kwargs == {
+        "profile": "bot",
+        "guard_scope": "article",
+        "timeout": 12,
+        "max_retries": 1,
+        "max_bytes": 600_000,
+    }
 
 
 @pytest.mark.asyncio

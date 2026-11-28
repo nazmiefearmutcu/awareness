@@ -324,7 +324,14 @@ async def fetch_meta_summary(
     try:
         if robots is not None and not await robots.allowed(fetcher, url, user_agent):
             return None
-        result = await fetcher.get(url, profile="bot", guard_scope="article", timeout=12, max_retries=1)
+        result = await fetcher.get(
+            url,
+            profile="bot",
+            guard_scope="article",
+            timeout=12,
+            max_retries=1,
+            max_bytes=_MAX_PAGE_BYTES,
+        )
         return _meta_from_result(result, title=title)
     except Exception as exc:  # refusals, cooldowns, network and decode failures all mean "no summary"
         log.debug("meta fetch failed for %s: %s", url, exc)
