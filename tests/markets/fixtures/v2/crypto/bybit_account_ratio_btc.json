@@ -1,0 +1,191 @@
+{
+ "retCode": 0,
+ "retMsg": "OK",
+ "result": {
+  "list": [
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7229",
+    "sellRatio": "0.2771",
+    "timestamp": "1795903200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7241",
+    "sellRatio": "0.2759",
+    "timestamp": "1795899600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7247",
+    "sellRatio": "0.2753",
+    "timestamp": "1795896000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7232",
+    "sellRatio": "0.2768",
+    "timestamp": "1795892400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7226",
+    "sellRatio": "0.2774",
+    "timestamp": "1795888800000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7251",
+    "sellRatio": "0.2749",
+    "timestamp": "1795885200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7228",
+    "sellRatio": "0.2772",
+    "timestamp": "1795881600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7208",
+    "sellRatio": "0.2792",
+    "timestamp": "1795878000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7172",
+    "sellRatio": "0.2828",
+    "timestamp": "1795874400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7198",
+    "sellRatio": "0.2802",
+    "timestamp": "1795870800000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7192",
+    "sellRatio": "0.2808",
+    "timestamp": "1795867200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7171",
+    "sellRatio": "0.2829",
+    "timestamp": "1795863600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7186",
+    "sellRatio": "0.2814",
+    "timestamp": "1795860000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7189",
+    "sellRatio": "0.2811",
+    "timestamp": "1795856400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7223",
+    "sellRatio": "0.2777",
+    "timestamp": "1795852800000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7232",
+    "sellRatio": "0.2768",
+    "timestamp": "1795849200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.723",
+    "sellRatio": "0.277",
+    "timestamp": "1795845600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7248",
+    "sellRatio": "0.2752",
+    "timestamp": "1795842000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7254",
+    "sellRatio": "0.2746",
+    "timestamp": "1795838400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7257",
+    "sellRatio": "0.2743",
+    "timestamp": "1795834800000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7268",
+    "sellRatio": "0.2732",
+    "timestamp": "1795831200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7243",
+    "sellRatio": "0.2757",
+    "timestamp": "1795827600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7234",
+    "sellRatio": "0.2766",
+    "timestamp": "1795824000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.722",
+    "sellRatio": "0.278",
+    "timestamp": "1795820400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7236",
+    "sellRatio": "0.2764",
+    "timestamp": "1795816800000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7236",
+    "sellRatio": "0.2764",
+    "timestamp": "1795813200000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7252",
+    "sellRatio": "0.2748",
+    "timestamp": "1795809600000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7235",
+    "sellRatio": "0.2765",
+    "timestamp": "1795806000000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7243",
+    "sellRatio": "0.2757",
+    "timestamp": "1795802400000"
+   },
+   {
+    "symbol": "BTCUSDT",
+    "buyRatio": "0.7321",
+    "sellRatio": "0.2679",
+    "timestamp": "1795798800000"
+   }
+  ],
+  "nextPageCursor": "lastid%3D0%26lasttime%3D1795186800"
+ },
+ "retExtInfo": {},
+ "time": 1795903287947
+}
