@@ -1,10 +1,15 @@
 """Per-symbol corporate data from Yahoo Finance ``quoteSummary`` (v2, unofficial public endpoint).
 
-Owner-approved source, used with the honest client: a browser-profile User-Agent, a cookie + crumb pair cached
-in memory for six hours, one request per symbol paced at one second. Why the browser profile: on 2026-11-29 the
-bot UA got HTTP 429 on the crumb call in three probe rounds spaced about 40 s apart (plus one earlier probe),
-while the browser UA got HTTP 200 in the same rounds. The brief fixes the profile in advance; it is not switched
-after a refusal. The probe is a throwaway script, not part of the repository.
+Owner-approved source, used with the honest client: the bot User-Agent (``settings.bot_user_agent``), a cookie +
+crumb pair cached in memory for six hours, one request per symbol paced at one second.
+
+UA ruling (open): on 2026-11-29 the bot UA got HTTP 429 on the crumb call in three probe rounds spaced about 40 s
+apart (plus one earlier probe), while the browser UA got HTTP 200 in the same rounds. The original brief pre-selected
+the browser profile. A browser UA used to pass a 429 is an identity switch, not the honest client, and the owner has
+not ruled on it for this host. Until an explicit owner ruling says otherwise, the bot UA is used and every 429 is
+recorded as a failure (no UA switch, no retry under another identity). If the owner accepts the browser UA, this
+module's ``_default_client`` call site is the only change needed. The probe is a throwaway script, not part of the
+repository.
 
 ``parse_quote_summary`` is pure: decoded payload -> :class:`CorpEvent` records. Unknown values stay ``None``;
 a stale date (earnings more than one day in the past, ex-dividend more than seven days in the past) is skipped
@@ -407,7 +412,7 @@ class YahooCorporateCollector:
         successes = 0
         processed = 0
         last_status = 0
-        client = self._client_factory(ctx.settings.browser_user_agent)
+        client = self._client_factory(ctx.settings.bot_user_agent)
         try:
             async with client:
                 session = self._cached_session()

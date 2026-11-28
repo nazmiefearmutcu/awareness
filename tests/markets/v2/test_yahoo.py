@@ -324,7 +324,7 @@ def _store(tmp_path: Path) -> MarketsStore:
     return MarketsStore(tmp_path / "m.sqlite")
 
 
-async def test_collector_stores_events_and_uses_browser_ua_and_crumb(tmp_path: Path) -> None:
+async def test_collector_stores_events_and_uses_bot_ua_and_crumb(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.set_watchlist(["AAPL", "BTC", "MSFT", "SAP.DE", "THYAO.IS"])
     recorder = _Recorder()
@@ -338,7 +338,7 @@ async def test_collector_stores_events_and_uses_browser_ua_and_crumb(tmp_path: P
 
     assert recorder.quote_calls == ["AAPL", "MSFT", "SAP.DE", "THYAO.IS"]  # BTC skipped, watchlist order kept
     assert recorder.crumb_calls == 1
-    assert recorder.user_agents == {ctx.settings.browser_user_agent}
+    assert recorder.user_agents == {ctx.settings.bot_user_agent}
     assert recorder.accept_headers == {"*/*"}  # no Accept: application/json header
     assert all(params.get("crumb") == "crumbabcdef1" for params in recorder.quote_params)
     assert all(
