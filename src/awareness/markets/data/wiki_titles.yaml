@@ -1,0 +1,17 @@
+# Watchlist symbol -> English Wikipedia article title (pageviews source, sentiment/social.py).
+# Titles use Wikipedia's URL form (underscores). Symbols absent here get no attention series.
+# Only Apple_Inc. was checked live (2026-11-29, pageviews 200); the other titles are UNVERIFIED until the
+# first collector run reports their fetch results.
+AAPL: Apple_Inc.
+MSFT: Microsoft
+NVDA: Nvidia
+AMZN: Amazon_(company)
+GOOGL: Alphabet_Inc.
+META: Meta_Platforms
+TSLA: Tesla,_Inc.
+AVGO: Broadcom
+JPM: JPMorgan_Chase
+BRK-B: Berkshire_Hathaway
+BTC: Bitcoin
+ETH: Ethereum
+SOL: Solana_(blockchain_platform)
