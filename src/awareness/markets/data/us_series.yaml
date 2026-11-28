@@ -1,0 +1,196 @@
+# Official US series that fill the `actual` of released US calendar events (T06).
+#
+# pattern     regex (case-insensitive, searched in the stored event title; anchor it)
+# source      bls | fred
+# series      BLS series id (bls) or FRED series id (fred)
+# transform   level | diff | pct_change | yoy_pct
+#               level       value = observation * scale
+#               diff        value = (target - previous period) * scale
+#               pct_change  value = (target / previous period - 1) * 100
+#               yoy_pct     value = (target / same period one year earlier - 1) * 100
+# scale       multiplier applied before rounding (0.001 turns thousands into millions or K)
+# decimals    digits shown and stored
+# suffix      display suffix: "%", "K", "M" or "" (none)
+# frequency   monthly | weekly | quarterly
+# lag_periods reference period is this many periods before the release period
+#               (CPI released in November is October: monthly lag 1; quarterly GDP released
+#               in November is Q3, i.e. the quarter before the release quarter: lag 1)
+#
+# Series ids were verified with real requests (BLS v1 keyless, FRED fredgraph.csv) on 2026-11-29.
+
+series:
+  - name: cpi_mm
+    pattern: '^CPI \(m/m\)$'
+    source: bls
+    series: CUSR0000SA0
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: core_cpi_mm
+    pattern: '^Core CPI \(m/m\)$'
+    source: bls
+    series: CUSR0000SA0L1E
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: cpi_yy
+    pattern: '^CPI \(y/y\)$'
+    source: bls
+    series: CUUR0000SA0
+    transform: yoy_pct
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: core_cpi_yy
+    pattern: '^Core CPI \(y/y\)$'
+    source: bls
+    series: CUUR0000SA0L1E
+    transform: yoy_pct
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: nonfarm_payrolls
+    pattern: '^(Non-?farm Payrolls|Non-Farm Employment Change)$'
+    source: bls
+    series: CES0000000001
+    transform: diff
+    scale: 1
+    decimals: 0
+    suffix: "K"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: unemployment_rate
+    pattern: '^Unemployment Rate$'
+    source: bls
+    series: LNS14000000
+    transform: level
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: average_hourly_earnings_mm
+    pattern: '^Average Hourly Earnings$'
+    source: bls
+    series: CES0500000003
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: ppi_mm
+    pattern: '^PPI (\(m/m\)|m/m)$'
+    source: bls
+    series: WPSFD4
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: initial_jobless_claims
+    pattern: '^Initial Jobless Claims$'
+    source: fred
+    series: ICSA
+    transform: level
+    scale: 0.001
+    decimals: 0
+    suffix: "K"
+    frequency: weekly
+    lag_periods: 0
+
+  - name: retail_sales_mm
+    pattern: '^Retail Sales \(m/m\)$'
+    source: fred
+    series: RSAFS
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: core_pce_mm
+    pattern: '^Core PCE Price Index \(m/m\)$'
+    source: fred
+    series: PCEPILFE
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: pce_yy
+    pattern: '^PCE Price Index \(y/y\)$'
+    source: fred
+    series: PCEPI
+    transform: yoy_pct
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: gdp_qq_annualised
+    pattern: '^(Prelim )?GDP q/q$'
+    source: fred
+    series: A191RL1Q225SBEA
+    transform: level
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: quarterly
+    lag_periods: 1
+
+  - name: industrial_production_mm
+    pattern: '^Industrial Production \(m/m\)$'
+    source: fred
+    series: INDPRO
+    transform: pct_change
+    scale: 1
+    decimals: 1
+    suffix: "%"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: housing_starts
+    pattern: '^Housing Starts \(M\)$'
+    source: fred
+    series: HOUST
+    transform: level
+    scale: 0.001
+    decimals: 3
+    suffix: "M"
+    frequency: monthly
+    lag_periods: 1
+
+  - name: jolts_job_openings
+    pattern: '^JOLTS Job Openings$'
+    source: fred
+    series: JTSJOL
+    transform: level
+    scale: 0.001
+    decimals: 3
+    suffix: "M"
+    frequency: monthly
+    lag_periods: 2
