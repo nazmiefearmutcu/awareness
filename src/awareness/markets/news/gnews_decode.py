@@ -310,14 +310,26 @@ class GoogleNewsDecoder:
         if aid is None:
             return None, OUTCOME_NOT_GNEWS
         key = f"{KV_DECODED_PREFIX}{aid}"
-        cached = self._kv_get(key)
-        if isinstance(cached, str):
-            return (cached, OUTCOME_CACHED_OK) if cached else (None, OUTCOME_CACHED_FAIL)
+        cached_outcome = self._cached_outcome(key)
+        if cached_outcome is not None:
+            return cached_outcome
         if self._paused_until() is not None:
             return None, OUTCOME_PAUSED
         async with self._lock:
+            # Re-check after waiting: another decode may have stored an answer or set a pause meanwhile.
+            cached_outcome = self._cached_outcome(key)
+            if cached_outcome is not None:
+                return cached_outcome
+            if self._paused_until() is not None:
+                return None, OUTCOME_PAUSED
             await self._pace()
             return await self._fetch_and_store(aid, key)
+
+    def _cached_outcome(self, key: str) -> tuple[str | None, str] | None:
+        cached = self._kv_get(key)
+        if not isinstance(cached, str):
+            return None
+        return (cached, OUTCOME_CACHED_OK) if cached else (None, OUTCOME_CACHED_FAIL)
 
     async def _fetch_and_store(self, aid: str, key: str) -> tuple[str | None, str]:
         try:

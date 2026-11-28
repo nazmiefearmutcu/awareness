@@ -398,6 +398,29 @@ def test_429_pauses_decoder_for_six_hours() -> None:
     assert f"{KV_DECODED_PREFIX}{AID_0}" not in kv.data  # refusals are never cached as permanent
 
 
+def test_decode_waiting_on_lock_does_not_request_after_concurrent_429() -> None:
+    kv = FakeKV()
+    calls: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        await asyncio.sleep(0.01)  # yield while holding the lock so the second decode queues on it
+        return httpx.Response(429, text="slow down")
+
+    async def run() -> list[str | None]:
+        dec = _decoder(handler, kv)
+        try:
+            # The first decode takes the lock and gets a 429; the second was already waiting on the lock,
+            # so it must re-check the pause after acquiring it and send no request.
+            return list(await asyncio.gather(dec.decode(_url(AID_0)), dec.decode(_url(AID_1))))
+        finally:
+            await dec.aclose()
+
+    assert asyncio.run(run()) == [None, None]
+    assert len(calls) == 1
+    assert KV_PAUSED_UNTIL in kv.data
+
+
 def test_403_also_pauses_for_six_hours() -> None:
     kv = FakeKV()
 
