@@ -132,13 +132,13 @@ topics:
 # (title hit -0.5, body hit -0.2 per class).
 negative:
   sports:
-    aliases: [football, soccer, basketball, tennis, cricket, champions league, premier league, la liga, nba, nfl, mlb, world cup, olympics, goalkeeper, striker, transfer window, league match, football match, futbol, basketbol, maç, şampiyonlar ligi, super lig, süper lig, real madrid, barcelona, manchester united, galatasaray, fenerbahçe, fenerbahce, beşiktaş, besiktas, trabzonspor, teknik direktör, teknik direktor, milli takım, milli takim, transfer teklifi, transfer dönemi, formula 1, grand prix, uefa, fifa, tff]
+    aliases: [football, soccer, basketball, tennis, cricket, champions league, premier league, la liga, nba, nfl, mlb, world cup, olympics, goalkeeper, striker, transfer window, league match, football match, futbol, basketbol, maçı, maçta, maçında, maç sonucu, şampiyonlar ligi, super lig, süper lig, real madrid, barcelona, manchester united, galatasaray, fenerbahçe, fenerbahce, beşiktaş, besiktas, trabzonspor, teknik direktör, teknik direktor, milli takım, milli takim, transfer teklifi, transfer dönemi, formula 1, grand prix, uefa, fifa, tff]
   celebrity:
     aliases: [celebrity, celebrities, red carpet, oscars, grammy, grammys, emmy, emmys, golden globes, actress, reality star, paparazzi, dating rumors, celebrity wedding, celebrity divorce, ünlü, magazin, evlilik, boşanma, bosanma]
   entertainment:
     aliases: [box office, movie, movies, album, concert, netflix series, tv show, season finale, trailer, sinema, dizi, konser, albüm, spotify wrapped, spotify özeti, playstation, video game, video oyunu, gta 6]
   lifestyle:
-    aliases: [recipe, recipes, fashion week, horoscope, horoscopes, travel tips, skincare, workout, yoga, burç, burc, yemek tarifi, moda, metrekarelik ev, yeni bir hayat kurdu, tatil önerileri]
+    aliases: [sponsorship deal, sponsorship spending, sportswear, recipe, recipes, fashion week, horoscope, horoscopes, travel tips, skincare, workout, yoga, burç, burc, yemek tarifi, moda, metrekarelik ev, yeni bir hayat kurdu, tatil önerileri]
   weather:
     aliases: [weather, forecast rain, snowfall, heatwave, thunderstorm, hava durumu, yağmur, yagmur, kar yağışı, kar yagisi]
   crime_local:
@@ -165,4 +165,8 @@ feed_relevance_categories: [markets, economy, earnings, crypto, central_bank]
 content_type:
   opinion_prefixes: [opinion, column, commentary, editorial, letters, letter, görüş, gorus, köşe yazısı, kose yazisi]
   analysis_prefixes: [analysis, explainer, deep dive, analiz]
-  analysis_patterns: ["^what .* means\\b"]
+  analysis_patterns:
+    - '^what .* means\b'
+    # v2 (audit news-quality-8): technical/forecast columns are analysis, not news
+    - '^.{0,60}\b(outlook|forecast|price check|technical analysis|price analysis|levels to watch)\s*[:|-]'
+    - '\b(price|technical) (analysis|forecast|outlook)\s*$'

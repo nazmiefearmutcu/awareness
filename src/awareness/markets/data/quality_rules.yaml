@@ -49,6 +49,12 @@ clickbait:
     - '\b(düşecek|yükselecek|artacak|azalacak|artırır|gelecek) m[iı]\b'
     - '\bkaç (tl|lira) olacak\b'
     - '\bnasıl hesaplanır\b'
+    # v2 (audit news-quality-3): SEO rate pages, listicles, paid-advice teasers (curly quotes are folded first)
+    - '\b(gold|silver|petrol|diesel|dollar|rupee|euro|bitcoin|crude)\s+(rate|price)s?\s+today\b'
+    - "today'?s .*\\b(rate|price)s?\\b.* (in|across) (delhi|mumbai|chennai|kolkata|bengaluru|hyderabad|pune|major cities|cities)"
+    - '\b\d+\s+(top |best )?stocks? (that|which|to)\b'
+    - '\bwe (bought|sold|trimmed|added|used the weakness)\b'
+    - '\bstocks? to (buy|sell|watch) (now|today|this week)\b'
   summary:
     - "millionaire"
     - "could make you rich"
@@ -95,3 +101,18 @@ roundup:
   - '^(morning|evening|daily|weekly) (briefing|wrap|digest)\b'
   - 'gündemi\s*-\s*\d{1,2} \w+ \d{4}'
   - '^günün özeti'
+  # v2 (audit news-quality-7): round-up patterns are matched against the title AND the summary
+  - ',\s*and (more|many more)\s*$'
+  - '\btop stories\b'
+  - '\bthis week in\b'
+  - '\bwhat to watch (today|this week|next week)\b'
+  - "\\bin today'?s newsletter\\b"
+  - '^(the )?(morning|evening) (bid|report|update|squawk)\b'
+
+# v2: article URL path patterns that mark paid-advice / promotional content (capped at low).
+promo_url:
+  - '/investingclub/'
+  - '/sponsored/'
+  - '/partner-content/'
+  - '/paid-post'
+  - '/brandvoice/'

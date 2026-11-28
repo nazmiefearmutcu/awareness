@@ -157,7 +157,14 @@ class TaxonomyClassifier:
         topic_scores, topic_in_title = self._score_topics(ft, fb, entities)
         topics = self._select_topics(topic_scores, topic_in_title)
         asset_classes = self._asset_classes(ft, fb, entities, topics)
-        negatives = 0.0 if _has_finance_entity(entities) else self._negative_hits(ft, fb)
+        # A finance entity offsets BODY-level negative classes (a company mentioned in a sports story), but
+        # a title-level negative class stands unless the title itself carries a market topic (audit news-quality-2:
+        # "Netflix's 'The Altruists'…" or "sportswear sponsorship" items were let through by any linked entity).
+        title_neg, body_neg = self._negative_split(ft, fb)
+        if _has_finance_entity(entities):
+            negatives = title_neg if (title_neg < 0 and not topic_in_title) else 0.0
+        else:
+            negatives = title_neg + body_neg
         relevance = self._relevance(entities, topics, negatives, publisher, feed_categories)
         return TaxonomyResult(
             asset_classes=asset_classes,
@@ -223,13 +230,19 @@ class TaxonomyClassifier:
         return [name for name in order if name in found]
 
     def _negative_hits(self, ft: str, fb: str) -> float:
-        total = 0.0
+        title_neg, body_neg = self._negative_split(ft, fb)
+        return title_neg + body_neg
+
+    def _negative_split(self, ft: str, fb: str) -> tuple[float, float]:
+        """(title-level, body-level) negative-class penalties; a class counts once, title first."""
+        title_total = 0.0
+        body_total = 0.0
         for pattern in self._negative.values():
             if _matches(pattern.regex, ft):
-                total += NEGATIVE_TITLE
+                title_total += NEGATIVE_TITLE
             elif _matches(pattern.regex, fb):
-                total += NEGATIVE_BODY
-        return total
+                body_total += NEGATIVE_BODY
+        return title_total, body_total
 
     def _relevance(
         self,

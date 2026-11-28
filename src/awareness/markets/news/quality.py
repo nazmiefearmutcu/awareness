@@ -94,6 +94,7 @@ class _Rules:
     roundup_title: tuple[re.Pattern[str], ...]
     mega_caps: frozenset[str]
     key_countries: frozenset[str]
+    promo_url: tuple[re.Pattern[str], ...] = ()
 
 
 def _compile(patterns: Sequence[Any]) -> tuple[re.Pattern[str], ...]:
@@ -112,7 +113,16 @@ def load_rules(path: Path) -> _Rules:
         roundup_title=_compile(data.get("roundup") or []),
         mega_caps=frozenset(str(x).upper() for x in data.get("mega_cap_equities") or []),
         key_countries=frozenset(str(x).upper() for x in data.get("key_countries") or []),
+        promo_url=_compile(data.get("promo_url") or []),
     )
+
+
+_QUOTE_FOLD = str.maketrans({chr(0x2019): "'", chr(0x2018): "'", chr(0x201C): '"', chr(0x201D): '"', chr(0x2032): "'"})
+
+
+def _fold_quotes(text: str | None) -> str:
+    """Curly quotes and primes become ASCII so rule patterns written with ' match every publisher."""
+    return (text or "").translate(_QUOTE_FOLD)
 
 
 def _label_for(score: float) -> QualityLabel:
@@ -253,10 +263,17 @@ class QualityGate:
         score = _clamp(sum(delta for _, delta in components))
         label, cap_reasons = _capped_label(score, item, finance_relevance)
         reasons.extend(cap_reasons)
-        if label != "low" and any(p.search(item.title or "") for p in self._rules.roundup_title):
+        title_folded = _fold_quotes(item.title)
+        summary_folded = _fold_quotes(item.summary)
+        if label != "low" and any(
+            p.search(title_folded) or p.search(summary_folded) for p in self._rules.roundup_title
+        ):
             # Newsletters, podcasts and headline round-ups are not a story of their own.
             label = "low"
             reasons.append("roundup_cap")
+        if label != "low" and any(p.search(item.url or "") for p in self._rules.promo_url):
+            label = "low"  # paid-advice / sponsored sections (audit news-quality-3)
+            reasons.append("promo_url_cap")
         if (
             publisher.kind in _OFFICIAL_KINDS
             and publisher.tier == 1
@@ -393,9 +410,9 @@ class QualityGate:
     ) -> list[tuple[str, float]]:
         out: list[tuple[str, float]] = []
         title = item.title.strip()
-
-        clickbait = any(p.search(title) for p in self._rules.clickbait_title) or any(
-            p.search(summary) for p in self._rules.clickbait_summary
+        title_folded = _fold_quotes(title)
+        clickbait = any(p.search(title_folded) for p in self._rules.clickbait_title) or any(
+            p.search(_fold_quotes(summary)) for p in self._rules.clickbait_summary
         )
         if clickbait:
             out.append(("clickbait:-25", -25))
