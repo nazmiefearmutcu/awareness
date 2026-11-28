@@ -6,7 +6,8 @@ GDP) and the Fed funds target. Public, keyless API: ``GET /trade-api/v2/events?s
 
 Method (pure functions below, network only in the collector)
 -----------------------------------------------------------
-* A market's probability is the mid of ``yes_bid``/``yes_ask`` when both are > 0, else ``last_price``, in cents / 100.
+* A market's probability is the mid of the YES bid/ask (``*_dollars`` strings on a 0-1 scale; legacy cents
+  accepted) when both are > 0, else the last trade price.
 * ``above_ladder`` series: each market is "Above X". Probabilities form a survival function S(x) = P(X > x). The
   ladder is repaired to be non-increasing (pool-adjacent-violators) and the repair is reported.
   * ``median``: the strike where S crosses 0.5, linear interpolation. ``None`` when the ladder does not cross 0.5.
@@ -24,6 +25,7 @@ Storage: indicator ``kalshi:<event_ticker>``; attach to matching US econ events 
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -136,11 +138,19 @@ def series_url(ticker: str) -> str:
 
 
 def _num(value: Any) -> float | None:
+    """A finite number from an int/float or a decimal string (the live API sends ``"0.9600"``)."""
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value)
-    return None
+        number = float(value)
+    elif isinstance(value, str) and value.strip():
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -153,18 +163,40 @@ def _parse_ts(value: Any) -> datetime | None:
     return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
 
 
+def _price(market: Mapping[str, Any], name: str) -> float | None:
+    """A YES price as a probability in [0, 1].
+
+    The live API (verified 2026-11-29) quotes ``<name>_dollars`` as decimal strings on a 0-1 scale
+    (``"0.9600"``); older payloads carried integer cents in ``<name>``. Both are accepted.
+    """
+    dollars = _num(market.get(f"{name}_dollars"))
+    if dollars is not None:
+        return dollars
+    cents = _num(market.get(name))
+    return cents / 100.0 if cents is not None else None
+
+
+def market_volume(market: Mapping[str, Any]) -> float:
+    """Contracts traded: ``volume_fp`` (decimal string, live API) or legacy integer ``volume``."""
+    for key in ("volume_fp", "volume"):
+        value = _num(market.get(key))
+        if value is not None:
+            return value
+    return 0.0
+
+
 def market_probability(market: Mapping[str, Any]) -> float | None:
-    """Probability in [0, 1] from cents: mid of a two-sided quote, else the last trade; ``None`` if unpriced."""
-    bid = _num(market.get("yes_bid"))
-    ask = _num(market.get("yes_ask"))
+    """Probability in [0, 1]: mid of a two-sided YES quote, else the last trade; ``None`` if unpriced."""
+    bid = _price(market, "yes_bid")
+    ask = _price(market, "yes_ask")
     if bid is not None and ask is not None and bid > 0 and ask > 0:
-        cents: float | None = (bid + ask) / 2.0
+        prob: float | None = (bid + ask) / 2.0
     else:
-        last = _num(market.get("last_price"))
-        cents = last if last is not None and last > 0 else None
-    if cents is None or cents > 100:
+        last = _price(market, "last_price")
+        prob = last if last is not None and last > 0 else None
+    if prob is None or prob > 1.0:
         return None
-    return cents / 100.0
+    return prob
 
 
 def monotone_ladder_report(points: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
@@ -273,7 +305,7 @@ def _event_expectation(
     if not ticker or not markets:
         notes.append(f"{spec.ticker}: event without ticker or markets skipped")
         return None
-    volume = sum(int(_num(m.get("volume")) or 0) for m in markets)
+    volume = int(sum(market_volume(m) for m in markets))
     if volume == 0:
         notes.append(f"{ticker}: skipped, no volume traded yet")
         return None

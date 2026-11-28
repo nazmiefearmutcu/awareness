@@ -23,6 +23,8 @@ from awareness.markets.calendar.kalshi import (
     Expectation,
     KalshiExpectationsCollector,
     attach_market_implied,
+    market_probability,
+    market_volume,
     monotone_ladder,
     monotone_ladder_report,
     parse_events,
@@ -67,6 +69,8 @@ def _priced(payload: dict[str, Any], *, volume: int = 50) -> dict[str, Any]:
     out = copy.deepcopy(payload)
     for event in out["events"]:
         for idx, market in enumerate(event["markets"]):
+            for live_key in ("yes_bid_dollars", "yes_ask_dollars", "last_price_dollars", "volume_fp"):
+                market.pop(live_key, None)  # the synthetic legacy-cents fields below are the only prices
             if market.get("strike_type") != "greater":
                 continue
             target = max(2, 95 - idx * 6)  # non-increasing in strike: no ladder repair needed
@@ -219,10 +223,13 @@ def test_payrolls_strikes_scaled_to_thousands() -> None:
 
 
 def test_unpriced_or_zero_volume_events_are_skipped_with_note() -> None:
+    payload = copy.deepcopy(_load("kxcpi_events"))
+    for event in payload["events"]:
+        for market in event["markets"]:
+            market["volume_fp"] = "0.00"  # a freshly listed event: nothing traded yet
+            market.pop("volume", None)
     notes: list[str] = []
-    rows = parse_events(
-        _load("kxcpi_events"), series_spec=_spec("KXCPI"), fetched_at=FETCHED, url="u", notes=notes
-    )
+    rows = parse_events(payload, series_spec=_spec("KXCPI"), fetched_at=FETCHED, url="u", notes=notes)
     assert rows == []
     assert len(notes) == 2 and all("no volume" in n for n in notes)
 
@@ -595,3 +602,27 @@ def test_expectation_round_trip_dict() -> None:
     d = kalshi.expectation_to_dict(e)
     assert d["close_time"] == "2026-12-10T13:29:00+00:00"
     json.dumps(d)  # JSON-able
+
+
+def test_unmodified_real_fixtures_price_from_dollar_fields() -> None:
+    """The live API quotes *_dollars decimal strings and volume_fp; the parser must read them as-is."""
+    out = parse_events(
+        _load("kxcpi_events"),
+        series_spec=_spec("KXCPI"),
+        fetched_at=datetime(2026, 11, 29, tzinfo=UTC),
+        url="u",
+    )
+    nov = {e.event_ticker: e for e in out}["KXCPI-26NOV"]
+    assert nov.volume and nov.volume > 100_000
+    assert len(nov.ladder) >= 5 and all(0.0 <= p["p_above"] <= 1.0 for p in nov.ladder)
+    assert nov.median is not None and -1.0 < nov.median < 1.0
+    assert nov.expected is not None
+
+
+def test_price_helpers_accept_dollar_strings_and_legacy_cents() -> None:
+    assert market_probability({"yes_bid_dollars": "0.96", "yes_ask_dollars": "0.97"}) == pytest.approx(0.965)
+    assert market_probability({"last_price_dollars": "0.40"}) == pytest.approx(0.40)
+    assert market_probability({"yes_bid": 50, "yes_ask": 52}) == pytest.approx(0.51)
+    assert market_probability({"yes_bid_dollars": "0", "yes_ask_dollars": "0"}) is None
+    assert market_volume({"volume_fp": "60593.14"}) == pytest.approx(60593.14)
+    assert market_volume({"volume": 10}) == 10.0
