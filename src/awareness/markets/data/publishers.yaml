@@ -3,7 +3,7 @@
 #       4 aggregators, PR wires, opinion/contributor platforms · 5 community/social
 # Feeds added or changed on 2026-11-29 were fetched live that day (bot UA; browser UA for `profile: browser`).
 # Older entries were fetched live on 2026-11-08 and returned >= 1 entry with link + title.
-# Publishers with `feeds: []` (reddit, nasdaq, ntv) stay allowlisted for Google News only.
+# Publishers with `feeds: []` (reddit, nasdaq, ntv, us_treasury) stay allowlisted for Google News only.
 # `profile: browser` is used only where the bot user agent was refused.
 # Publishers with `feeds: []` are allowlisted origins for Google News only (no public RSS).
 publishers:
@@ -99,8 +99,9 @@ publishers:
     kind: official
     region: US
     fetch_fulltext: false
-    feeds:
-      - {id: treasury.news, url: "https://home.treasury.gov/rss.xml", categories: [economy, regulation], poll_seconds: 600, profile: browser}
+    # treasury.news disabled 2026-11-29: the browser-profile fetch worked, but its newest item was
+    # 2026-07-22 (129 days old), failing the >=3 items / newest <=7 days rule. Publisher kept for Google News.
+    feeds: []
   - id: us_census
     name: U.S. Census Bureau
     domain: census.gov

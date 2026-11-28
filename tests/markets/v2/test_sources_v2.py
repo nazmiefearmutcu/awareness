@@ -119,9 +119,13 @@ def test_disabled_feeds_are_removed_but_publishers_kept(registry: PublisherRegis
     assert "marketwatch.marketpulse" not in feed_ids
 
 
-def test_treasury_news_uses_browser_profile(registry: PublisherRegistry) -> None:
-    _publisher, feed = _feed(registry, "treasury.news")
-    assert feed.profile == "browser"
+def test_treasury_news_is_disabled_as_stale(registry: PublisherRegistry) -> None:
+    # Newest item 2026-07-22 is 129 days old on 2026-11-29; the freshness rule (>=3 items, newest <=7 days) fails.
+    treasury = registry.get("us_treasury")
+    assert treasury is not None
+    assert treasury.feeds == []
+    feed_ids = {feed.id for _, feed in registry.feeds()}
+    assert "treasury.news" not in feed_ids
 
 
 def test_the_block_fulltext_stays_off_until_verified(registry: PublisherRegistry) -> None:
