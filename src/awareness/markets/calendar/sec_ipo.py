@@ -15,7 +15,7 @@ from the EDGAR daily index (``daily-index/<YYYY>/QTR<q>/form.<YYYYMMDD>.idx``). 
 
 Exclusions: names containing ``Trust``, ``Fund`` or ``ETF`` are dropped. SPACs (names ending in
 ``Acquisition Corp`` / ``Acquisition Corporation``) are kept with ``fields.spac=True``. Issuers present in the
-SEC ticker reference are kept with ``fields.listed_issuer=True`` (the event still carries the ticker).
+SEC ticker reference are already public (follow-on / resale registrations) and get no ``ipo`` event.
 
 The parsers and the stage rules are pure. The collector walks the business days from the last processed day
 (kv ``sec_ipo.last_day``), capped per run, and keeps each deal's state in kv ``sec_ipo.deal:<cik>``.
@@ -385,7 +385,15 @@ def _write_event(store: MarketsStore, event: CorpEvent) -> None:
 
 
 def persist_deal(store: MarketsStore, deal: Deal, *, issuer: SecIssuer | None, fetched_at: datetime) -> None:
-    """Write the deal's event (same id = same deal) and save its kv state."""
+    """Write the deal's event (same id = same deal) and save its kv state.
+
+    An issuer already in the SEC ticker reference is publicly traded: its S-1/F-1 is a follow-on, resale or
+    insurance-product registration, not an IPO, so no ``ipo`` event is written (and a stale one is removed).
+    """
+    if issuer is not None:
+        store.delete_corp_events([deal.event_id])
+        store.kv_set(f"{DEAL_KEY_PREFIX}{deal.cik}", deal.to_dict())
+        return
     event = deal_event(
         deal,
         symbol=issuer.ticker if issuer is not None else None,
