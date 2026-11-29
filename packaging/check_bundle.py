@@ -8,13 +8,20 @@ Candidates are the packages that are both bundled (top-level names in the exe's 
 folders in ``_internal``) and imported by the service at runtime (a probe subprocess). Only those are
 compared with their site-packages folder, so build-time or merely traced packages are not reported.
 
+The packages the spec collects data for are part of the runtime set even when the service imports them
+lazily (the probe cannot see them), and the spec itself is parsed for that list.
+
 Run it with the build venv's Python (PyInstaller reads the exe archive):
 ``.venv\\Scripts\\python.exe packaging\\check_bundle.py dist\\awareness-markets``.
+
+Exit codes: 0 OK, 1 runtime files missing from the bundle, 2 the check could not run (no ``_internal``
+folder, PyInstaller missing, the import probe failed or timed out).
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import json
 import subprocess
@@ -38,6 +45,8 @@ NATIVE_SUFFIXES = {".pyd", ".dll", ".so"}
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IGNORE_FILE = Path(__file__).resolve().parent / "bundle_ignore.txt"
+SPEC_FILE = Path(__file__).resolve().parent / "awareness-markets.spec"
+PROBE_TIMEOUT_S = 900
 
 # Modules the service loads lazily or at import time. Importing them (no network, no model load) shows
 # which packages the service really uses; NewsPipeline.build imports the news/nlp/ml ones on first use.
@@ -48,23 +57,29 @@ PROBE_MODULES = (
     "awareness.markets.nlp.entities", "awareness.markets.nlp.sentiment", "awareness.markets.nlp.taxonomy",
     "awareness.markets.ml.embed", "awareness.markets.ml.heads",
 )
+# The probe imports every name in argv[2] and reports those that fail, instead of dying on the first one.
 PROBE_CODE = """
 import importlib, importlib.util, json, sys
 sys.path.insert(0, sys.argv[1])
 import awareness.markets.app  # noqa: F401
 from awareness.markets import scheduler
 scheduler.default_collectors()  # imports every collector module
+skipped = {}
 for name in sys.argv[2].split(","):
-    if importlib.util.find_spec(name) is not None:
-        importlib.import_module(name)
+    try:
+        if importlib.util.find_spec(name) is not None:
+            importlib.import_module(name)
+    except Exception as exc:  # an optional package may be absent; its data is still checked
+        skipped[name] = f"{type(exc).__name__}: {exc}"
 import torch  # noqa: F401
 from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer  # noqa: F401
-print(json.dumps(sorted({m.split(".")[0] for m in sys.modules})))
+modules = sorted({m.split(".")[0] for m in sys.modules})
+print(json.dumps({"modules": modules, "skipped": skipped}))
 """
 
 
 class ProbeError(RuntimeError):
-    """The runtime import probe failed; the message carries the stderr tail."""
+    """The runtime import probe failed or timed out; the message says which, with the stderr tail."""
 
 
 def _internal_dir(dist: Path) -> Path:
@@ -95,19 +110,47 @@ def bundled_top_level_names(internal: Path, exe: Path, reader_cls: Any) -> set[s
     return names
 
 
-def runtime_top_level_names(src: Path, root: Path) -> set[str]:
+def spec_data_packages(spec: Path) -> list[str]:
+    """Packages named in the spec's ``for pkg in (...)`` loop that calls ``collect_data_files``.
+
+    Why: the service imports these lazily, so PyInstaller's tracing never sees them. Their data files are
+    bundled only because the spec lists them; reading the list from the spec keeps the two in step.
+    """
+    tree = ast.parse(spec.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.For) or not isinstance(node.iter, ast.Tuple):
+            continue
+        names = [e.value for e in node.iter.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        if not names or len(names) != len(node.iter.elts):
+            continue
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id == "collect_data_files":
+                return names
+    return []
+
+
+def runtime_top_level_names(src: Path, root: Path, extra: Iterable[str] = ()) -> set[str]:
     """Top-level module names the service imports at runtime, found by a probe subprocess.
 
-    ``-I`` ignores PYTHONPATH, so the repo's ``src`` is passed as an argument and put on sys.path.
+    ``extra`` (the spec's data packages) joins the set whether or not the probe can import them; a package
+    that fails to import is reported on stderr, not treated as absent. ``-I`` ignores PYTHONPATH, so the
+    repo's ``src`` is passed as an argument and put on sys.path.
     """
-    proc = subprocess.run(
-        [sys.executable, "-I", "-c", PROBE_CODE, str(src), ",".join(PROBE_MODULES)],
-        cwd=root, capture_output=True, text=True, timeout=900,
-    )
+    names = ",".join([*PROBE_MODULES, *extra])
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-I", "-c", PROBE_CODE, str(src), names],
+            cwd=root, capture_output=True, text=True, timeout=PROBE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ProbeError(f"runtime import probe timed out after {PROBE_TIMEOUT_S} s") from exc
     if proc.returncode != 0:
         tail = "\n".join(proc.stderr.strip().splitlines()[-15:])
         raise ProbeError(f"runtime import probe failed (exit {proc.returncode}):\n{tail}")
-    return set(json.loads(proc.stdout.strip().splitlines()[-1]))
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    for name, error in sorted(report["skipped"].items()):
+        print(f"bundle data check: could not import {name} ({error}); it is still checked", file=sys.stderr)
+    return set(report["modules"]) | set(extra)
 
 
 def candidate_packages(bundled: Iterable[str], runtime: Iterable[str]) -> set[str]:
@@ -138,8 +181,12 @@ def _is_runtime_file(rel: PurePosixPath) -> bool:
 
 
 def _find_site_package(pkg: str, site_dirs: list[Path]) -> Path | None:
+    """A regular package first; a namespace package (a folder with no ``__init__.py``) as a fallback."""
     for site in site_dirs:
         if (site / pkg / "__init__.py").is_file():
+            return site / pkg
+    for site in site_dirs:
+        if (site / pkg).is_dir():
             return site / pkg
     return None
 
@@ -154,7 +201,9 @@ def find_missing(
         bundled = internal / pkg
         site_pkg = _find_site_package(pkg, site_dirs)
         if site_pkg is None:
+            print(f"bundle data check: {pkg}: not found in site-packages, skipped", file=sys.stderr)
             continue
+        before = len(missing.get(pkg, []))
         for src in sorted(site_pkg.rglob("*")):
             if not src.is_file():
                 continue
@@ -171,6 +220,9 @@ def find_missing(
             elif not _is_runtime_file(rel):
                 continue
             missing.setdefault(pkg, []).append(rel.as_posix())
+        print(
+            f"bundle data check: {pkg}: {len(missing.get(pkg, [])) - before} missing", file=sys.stderr,
+        )
     return missing
 
 
@@ -221,13 +273,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         try:
+            print("bundle data check: reading bundle archive...", file=sys.stderr)
             exe = _find_exe(args.dist if args.dist.name != "_internal" else args.dist.parent, args.exe)
             bundled = bundled_top_level_names(internal, exe, reader_cls)
-            runtime = runtime_top_level_names(REPO_ROOT / "src", REPO_ROOT)
-        except (OSError, ProbeError, ValueError) as exc:
+            print("bundle data check: probing runtime imports...", file=sys.stderr)
+            runtime = runtime_top_level_names(REPO_ROOT / "src", REPO_ROOT, spec_data_packages(SPEC_FILE))
+        except (OSError, ProbeError, SyntaxError, ValueError) as exc:
             print(f"bundle data check: {exc}", file=sys.stderr)
             return 2
         candidates = candidate_packages(bundled, runtime)
+        print(f"bundle data check: {len(candidates)} candidate packages", file=sys.stderr)
 
     missing = find_missing(internal, site_dirs, candidates, ignore)
     if not missing:

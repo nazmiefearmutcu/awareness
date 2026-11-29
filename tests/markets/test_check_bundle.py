@@ -7,6 +7,8 @@ PyInstaller build nor the runtime probe is needed. The candidate and filter help
 from __future__ import annotations
 
 import importlib.util
+import json
+import subprocess
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 
@@ -142,3 +144,66 @@ def test_missing_pyinstaller_returns_2_with_a_message(
 def test_runtime_file_filter(rel: str, runtime: bool) -> None:
     check = _load_script()
     assert check._is_runtime_file(PurePosixPath(rel)) is runtime
+
+
+def test_spec_data_packages_are_read_from_the_spec() -> None:
+    check = _load_script()
+    packages = check.spec_data_packages(check.SPEC_FILE)
+    assert {"tld", "exchange_calendars", "tldextract", "transformers"} <= set(packages)
+    assert "uvicorn" not in packages  # the hiddenimports loop calls collect_submodules, not collect_data_files
+
+
+def test_spec_data_packages_join_the_runtime_set(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    check = _load_script()
+    report = {"modules": ["awareness", "numpy"], "skipped": {}}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(report) + "\n", stderr="")
+
+    monkeypatch.setattr(check.subprocess, "run", fake_run)
+    names = check.runtime_top_level_names(tmp_path, tmp_path, ["tld", "exchange_calendars"])
+    assert names == {"awareness", "numpy", "tld", "exchange_calendars"}
+
+
+def test_unimportable_probe_package_is_reported_and_still_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    check = _load_script()
+    report = {"modules": ["awareness"], "skipped": {"tld": "ModuleNotFoundError: No module named 'tld'"}}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(report), stderr="")
+
+    monkeypatch.setattr(check.subprocess, "run", fake_run)
+    names = check.runtime_top_level_names(tmp_path, tmp_path, ["tld"])
+    assert "tld" in names
+    assert "could not import tld" in capsys.readouterr().err
+
+
+def test_probe_timeout_returns_2_with_a_message(
+    site: Path, dist: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    check = _load_script()
+    _write(dist / "awareness-markets.exe")
+
+    def hung(cmd: list[str], **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    monkeypatch.setattr(check, "_carchive_reader", lambda: object)
+    monkeypatch.setattr(check, "bundled_top_level_names", lambda internal, exe, reader: {"alpha"})
+    monkeypatch.setattr(check.subprocess, "run", hung)
+    rc = check.main([str(dist), "--site-packages", str(site)])
+    assert rc == 2
+    assert "timed out" in capsys.readouterr().err
+
+
+def test_namespace_package_without_init_is_checked(
+    site: Path, dist: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    check = _load_script()
+    _write(site / "ns" / "res" / "n.txt", "runtime data")  # no __init__.py: a namespace package
+    _write(dist / "_internal" / "ns" / "placeholder.txt")
+    assert check._find_site_package("ns", [site]) == site / "ns"
+    rc = check.main([str(dist), "--site-packages", str(site), "--packages", "ns"])
+    assert rc == 1
+    assert "ns: res/n.txt" in capsys.readouterr().out

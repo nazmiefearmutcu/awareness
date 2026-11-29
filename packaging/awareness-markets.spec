@@ -35,15 +35,15 @@ for pkg in ("transformers", "tokenizers", "certifi", "exchange_calendars", "tlde
             "justext", "courlan", "htmldate", "dateparser", "feedparser", "tld"):
     try:
         datas += collect_data_files(pkg, include_py_files=False)
-    except Exception:  # an optional package may be absent; the build must not fail for it
-        pass
+    except Exception as exc:  # an optional package may be absent; the build must not fail for it
+        print(f"WARNING: collect_data_files({pkg!r}) failed: {exc}")
 
 hiddenimports = collect_submodules("awareness.markets")
 for pkg in ("uvicorn", "exchange_calendars", "pydantic_settings", "tldextract"):
     try:
         hiddenimports += collect_submodules(pkg)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARNING: collect_submodules({pkg!r}) failed: {exc}")
 
 a = Analysis(  # noqa: F821
     [str(ROOT / "packaging" / "awareness_markets_entry.py")],
