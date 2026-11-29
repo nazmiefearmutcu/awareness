@@ -43,7 +43,7 @@ FUZZY_WINDOW = timedelta(minutes=90)
 VALUE_RANK: dict[str, int] = {"mql5": 0, "nasdaq": 1, "forexfactory": 2, "bea": 3, "bls": 4, "fred": 4, "census": 5}
 # Lower rank = more official for scheduled time and title.
 SCHEDULE_RANK: dict[str, int] = {
-    "fed": 0, "ecb": 0, "boe": 0, "boj": 0, "tcmb": 0, "bea": 0, "census": 0, "bls": 0,
+    "fed": 0, "ecb": 0, "boe": 0, "boj": 0, "tcmb": 0, "bea": 0, "census": 0, "bls": 0, "fredcal": 0,
     "mql5": 1, "nasdaq": 1, "forexfactory": 2, "fred": 3,
 }
 VALUE_FIELDS: tuple[str, ...] = ("actual", "actual_value", "forecast", "forecast_value", "previous", "previous_value")

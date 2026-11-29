@@ -100,7 +100,7 @@ def reconcile_events(
 
 
 STALE_ONLY_PROVIDERS = frozenset({"nasdaq"})  # paused source: its rows froze when it began refusing this client
-LIVE_PROVIDERS = frozenset({"mql5", "forexfactory", "bea", "census", "fed", "ecb", "boe", "boj", "tcmb"})
+LIVE_PROVIDERS = frozenset({"mql5", "forexfactory", "bea", "census", "fredcal", "fed", "ecb", "boe", "boj", "tcmb"})
 SUPERSEDE_WINDOW = timedelta(minutes=90)
 _PART_RE = re.compile(r"\(\s*\d+\s+of\s+\d+\s*\)", re.IGNORECASE)
 _COUNTRY_WORDS = frozenset({

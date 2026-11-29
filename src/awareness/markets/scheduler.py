@@ -247,6 +247,7 @@ V2_FACTORIES: list[tuple[str, str]] = [
     # economic calendar v2
     ("awareness.markets.calendar.mql5", "Mql5CalendarCollector"),
     ("awareness.markets.calendar.official_us", "CensusIndicatorsCollector"),
+    ("awareness.markets.calendar.fred_calendar", "FredReleaseCalendarCollector"),
     ("awareness.markets.calendar.official_us", "UsActualsCollector"),
     ("awareness.markets.calendar.kalshi", "KalshiExpectationsCollector"),
     ("awareness.markets.calendar.econ_reconcile", "EconReconcileCollector"),

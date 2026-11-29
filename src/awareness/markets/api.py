@@ -27,7 +27,8 @@ log = logging.getLogger(__name__)
 
 NEWS_PROVIDERS = ["news.feeds", "news.gnews"]
 ECON_PROVIDERS = [
-    "econ.mql5", "econ.forexfactory", "econ.us_actuals", "econ.census", "econ.bea", "econ.central_banks",
+    "econ.mql5", "econ.forexfactory", "econ.us_actuals", "econ.census", "econ.fred_calendar", "econ.bea",
+    "econ.central_banks",
     "econ.kalshi", "econ.reconcile", "econ.nasdaq",
 ]
 CORP_PROVIDERS = [
