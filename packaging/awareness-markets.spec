@@ -52,8 +52,9 @@ a = Analysis(  # noqa: F821
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    # CUDA and GUI stacks are never used by the service.
-    excludes=["tkinter", "matplotlib", "IPython", "notebook", "torch.cuda", "triton"],
+    # GUI stacks and Triton are never used. Do NOT exclude torch.cuda: `import torch` imports it
+    # even on CPU-only builds, and excluding it makes FinBERT and the embedder fall back in the app.
+    excludes=["tkinter", "matplotlib", "IPython", "notebook", "triton"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)  # noqa: F821

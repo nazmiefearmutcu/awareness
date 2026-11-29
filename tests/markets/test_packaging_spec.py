@@ -1,0 +1,93 @@
+"""PyInstaller spec guards: the frozen sidecar must be able to import torch and transformers.
+
+``torch.cuda`` must not be excluded: ``import torch`` imports it even on CPU-only builds, so an
+exclude there disables FinBERT and the embedder in the installed app (silent fallbacks).
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SPEC = Path(__file__).resolve().parents[2] / "packaging" / "awareness-markets.spec"
+
+# Simulates PyInstaller's excludes: any import of an excluded module (or a submodule of it) fails
+# the same way it does in the frozen build. Runs in a fresh interpreter so the test process
+# never imports torch.
+SCRIPT = """
+import json
+import sys
+
+excludes = json.loads(sys.argv[1])
+
+
+class _ExcludeFinder:
+    @staticmethod
+    def find_spec(name, path, target=None):
+        for x in excludes:
+            if name == x or name.startswith(x + "."):
+                raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+        return None
+
+
+sys.meta_path.insert(0, _ExcludeFinder)
+
+import torch  # noqa: E402
+from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer  # noqa: E402,F401
+
+print("ok", torch.__version__)
+"""
+
+
+def spec_excludes() -> list[str]:
+    """Return the ``excludes=`` list of the ``Analysis(...)`` call, parsed without executing the spec."""
+    tree = ast.parse(SPEC.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Analysis":
+            for kw in node.keywords:
+                if kw.arg == "excludes":
+                    return list(ast.literal_eval(kw.value))
+    raise AssertionError(f"no Analysis(excludes=...) in {SPEC}")
+
+
+def _run_simulation(excludes: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", "-c", SCRIPT, json.dumps(excludes)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+def _ml_stack_missing() -> bool:
+    return importlib.util.find_spec("torch") is None or importlib.util.find_spec("transformers") is None
+
+
+def test_spec_does_not_exclude_torch_cuda() -> None:
+    excludes = spec_excludes()
+    assert "triton" in excludes  # the list was parsed, not empty
+    assert "torch.cuda" not in excludes
+
+
+@pytest.mark.slow
+def test_excluded_modules_do_not_break_torch_and_transformers() -> None:
+    if _ml_stack_missing():
+        pytest.skip("torch or transformers not installed")
+    result = _run_simulation(spec_excludes())
+    assert result.returncode == 0, result.stderr.strip().splitlines()[-5:]
+    assert "ok" in result.stdout
+
+
+@pytest.mark.slow
+def test_simulation_detects_a_breaking_exclude() -> None:
+    if _ml_stack_missing():
+        pytest.skip("torch or transformers not installed")
+    result = _run_simulation(spec_excludes() + ["torch.cuda"])
+    assert result.returncode != 0
+    assert "torch.cuda" in result.stderr
