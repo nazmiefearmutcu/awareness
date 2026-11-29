@@ -119,7 +119,8 @@ FINRA short volume, Binance/Bybit/Deribit derivatives), `/sentiment/symbol/{symb
 volume, insider Form 4, positioning, attention, transparent composite), `/sentiment/social` per-symbol polarity
 (`symbols[]`). `THYAO` ≡ `THYAO.IS`, `BRK.B` ≡ `BRK-B`, `BTCUSDT` ≡ `BTC` everywhere.
 
-**Other endpoints.** `/status` (dataset freshness verdicts + cooling hosts), `/calendar/expectations` (Kalshi),
+**Other endpoints.** `/status` (dataset freshness verdicts + cooling hosts; the NLP backend block is in `meta.nlp`, see
+"NLP backends"), `/health` (its NLP block is in `data.nlp`), `/calendar/expectations` (Kalshi),
 `/earnings/history/{symbol}` (SEC 8-K 2.02 + EPS, Zacks/Yahoo history, KAP financial reports for `.IS`).
 
 **Optional keys** (`AW_MARKETS_*`): `ALPHAVANTAGE_API_KEY`, `FINNHUB_API_KEY`, `FRED_API_KEY`, `BLS_API_KEY`.
@@ -173,4 +174,5 @@ returns `nlp_degraded`. The block says which backends are actually running, so a
 pipeline failed to build), `sentiment_fallback` (FinBERT is not active, so sentiment is lexicon-based) and
 `learned_unavailable` (the embedder or relevance head did not load). `building`, `off`, `not_loaded` and `disabled`
 are not degraded: a first run that is still downloading models is not broken. `/status` also adds one note per
-reason to `meta.notes`. Reading the block never loads the embedder.
+reason to `meta.notes`. Reading the block never loads the embedder. Error and fallback texts are capped at 300
+characters (`Type: message`, newlines collapsed), so a long exception cannot flood the response.

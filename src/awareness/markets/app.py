@@ -115,7 +115,8 @@ class MarketsService:
         fallback_reason = getattr(scorer, "fallback_reason", None) if fallback else None
 
         learned_models = getattr(pipeline, "learned", None)
-        embed_model = self.settings.embed_model if self.settings.ml_enabled else None
+        # Same condition as news/pipeline.py _learned_models: an empty EMBED_MODEL disables ML.
+        embed_model = self.settings.embed_model if (self.settings.ml_enabled and self.settings.embed_model) else None
         if pipeline is None:
             learned: dict[str, Any] = {"state": "not_loaded", "model": None, "embed_model": embed_model, "error": None}
         elif learned_models is None:
@@ -132,7 +133,7 @@ class MarketsService:
                 "message": f"sentiment from lexicon fallback: FinBERT not loaded ({fallback_reason or 'reason not recorded'})",
             })
         if learned["state"] == "unavailable":
-            reasons.append({"code": "learned_unavailable", "message": f"learned relevance models unavailable: {learned['error']}"})
+            reasons.append({"code": "learned_unavailable", "message": f"learned relevance models unavailable: {learned['error'] or 'reason not recorded'}"})
 
         return {
             "pipeline": pipeline_state,

@@ -268,3 +268,73 @@ def test_status_notes_carry_nlp_degradation(tmp_path: Path, monkeypatch: pytest.
         body = client.get("/v1/markets/status").json()
     assert body["meta"]["nlp"] == degraded
     assert "nlp: news pipeline unavailable: RuntimeError: no model" in body["meta"]["notes"]
+
+
+# ── fix round 1 ──────────────────────────────────────────────────────────
+
+def test_start_runner_moves_pipeline_state_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from awareness.markets.calendar import sessions
+
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(sessions, "warm_calendars", lambda mics=sessions.WARM_MICS: calls.append(tuple(mics)) or 0)
+
+    async def run() -> tuple[str, dict[str, Any]]:
+        svc = MarketsService(_settings(tmp_path), collectors=[])
+        svc.pipeline = object()  # keeps FinBERT out of the test, as test_runtime does
+        await svc.start_runner()
+        state = svc.nlp_status()["pipeline"]
+        if svc._warm_task is not None:
+            await svc._warm_task
+        await svc.close()
+        return state, {}
+
+    state, _ = asyncio.run(run())
+    assert state != "off"
+
+
+def test_healthz_reports_degraded_when_pipeline_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    degraded = {"pipeline": "unavailable", "pipeline_error": "E", "sentiment": {}, "learned": {}, "degraded": True,
+                "reasons": [{"code": "pipeline_unavailable", "message": "news pipeline unavailable: E"}]}
+    monkeypatch.setattr(MarketsService, "nlp_status", lambda self: degraded)
+    with TestClient(create_app(_settings(tmp_path), start_runner=False, collectors=[])) as client:
+        assert client.get("/healthz").json()["nlp_degraded"] is True
+
+
+def test_status_has_one_note_per_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    two = {
+        "pipeline": "ready", "pipeline_error": None,
+        "sentiment": {"requested": "auto", "active": "lexicon:aw-fin-1", "fallback": True, "fallback_reason": "OSError: a"},
+        "learned": {"state": "unavailable", "model": None, "embed_model": None, "error": "E"},
+        "degraded": True,
+        "reasons": [
+            {"code": "sentiment_fallback", "message": "sentiment from lexicon fallback: FinBERT not loaded (OSError: a)"},
+            {"code": "learned_unavailable", "message": "learned relevance models unavailable: E"},
+        ],
+    }
+    monkeypatch.setattr(MarketsService, "nlp_status", lambda self: two)
+    with TestClient(create_app(_settings(tmp_path), start_runner=False, collectors=[])) as client:
+        notes = client.get("/v1/markets/status").json()["meta"]["notes"]
+    nlp_notes = [n for n in notes if n.startswith("nlp: ")]
+    assert nlp_notes == [f"nlp: {r['message']}" for r in two["reasons"]]
+
+
+@pytest.mark.parametrize(("ml_enabled", "embed_model"), [(False, "intfloat/multilingual-e5-small"), (True, "")])
+def test_embed_model_is_null_when_ml_is_off(tmp_path: Path, ml_enabled: bool, embed_model: str) -> None:
+    svc = _service(tmp_path, ml_enabled=ml_enabled, embed_model=embed_model)
+    try:
+        block = svc.nlp_status()
+    finally:
+        _close(svc)
+    assert block["learned"]["embed_model"] is None
+
+
+def test_long_exception_text_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    def huge(model_name: str) -> tuple[Any, Any]:
+        raise OSError("x" * 2000 + "\nline2")
+
+    monkeypatch.setattr(sentiment, "_get_finbert_model", huge)
+    scorer = SentimentScorer("auto")
+    reason = scorer.fallback_reason
+    assert reason is not None
+    assert len(reason) <= len("OSError: ") + 301
+    assert "\n" not in reason

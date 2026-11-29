@@ -103,6 +103,14 @@ def _clamp(value: float) -> float:
     return max(-1.0, min(1.0, value))
 
 
+def _short(exc: BaseException) -> str:
+    """``Type: message`` for status reports, with the message capped so a huge error stays readable."""
+    text = " ".join(str(exc).split())
+    if len(text) > 300:
+        text = text[:300] + "…"
+    return f"{type(exc).__name__}: {text}"
+
+
 def is_english(language: str | None) -> bool:
     """True for English or an unknown language (None): only English uses FinBERT."""
     if language is None:
@@ -300,7 +308,7 @@ class SentimentScorer:
             except (ImportError, OSError, RuntimeError) as exc:
                 if backend == "finbert":
                     raise RuntimeError(f"FinBERT backend unavailable: {exc}") from exc
-                self.fallback_reason = f"{type(exc).__name__}: {exc}"
+                self.fallback_reason = _short(exc)
                 log.warning("FinBERT unavailable (%s); using lexicon backend %s", exc, LEXICON_MODEL)
 
     @property
@@ -408,10 +416,11 @@ class SentimentScorer:
                     "FinBERT failed %d times in a row; switching to lexicon permanently",
                     self._inference_failures,
                 )
-                self._finbert = None
+                # Reason first: a status read that sees the lexicon model must also see why.
                 self.fallback_reason = (
-                    f"FinBERT inference failed {self._inference_failures} times in a row: {type(exc).__name__}: {exc}"
+                    f"FinBERT inference failed {self._inference_failures} times in a row: {_short(exc)}"
                 )
+                self._finbert = None
             return [self._lexicon.score(t) for t in texts]
         self._inference_failures = 0
         return [self._lexicon_veto(t, s) for t, s in zip(texts, scored, strict=True)]
