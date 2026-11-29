@@ -7,7 +7,9 @@ issuers by name). Fetched weekly by :class:`SecTickersCollector`.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +17,7 @@ from typing import Any
 
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 
+log = logging.getLogger(__name__)
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 CACHE_NAME = "company_tickers.json"
 # Collector name (health row and runner key). Other collectors reference it in their ``after`` tuple.
@@ -99,4 +102,15 @@ class SecTickersCollector:
         tmp.write_text(json.dumps(payload), encoding="utf-8")
         tmp.replace(path)
         ctx.store.kv_set("ref.sec_tickers.fetched_at", datetime.now(UTC).isoformat())
-        return CollectorResult(items=len(issuers))
+        notes: list[str] = []
+        # The entity linker is built once at startup; reload it so this list is used without a restart. A
+        # failure keeps the old linker and the file is still picked up at the next restart, so the run succeeds.
+        reload = getattr(ctx.pipeline, "reload_reference", None)
+        if callable(reload):
+            try:
+                if await asyncio.to_thread(reload):
+                    notes.append(f"entity linker reloaded with {len(issuers)} SEC issuers")
+            except Exception as exc:
+                log.warning("entity linker reload failed: %s: %s", type(exc).__name__, exc)
+                notes.append(f"entity linker reload failed: {type(exc).__name__}: {exc}")
+        return CollectorResult(items=len(issuers), notes=notes)

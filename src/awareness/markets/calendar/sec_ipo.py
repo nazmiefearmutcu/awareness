@@ -32,7 +32,7 @@ import logging
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from typing import Any
 
@@ -57,6 +57,8 @@ BACKFILL_DAYS = 120
 MAX_DAYS_PER_RUN = 130  # > BACKFILL_DAYS: a fresh install (or a far-behind cursor) reaches today in one run, not ~18 h
 PRICING_LOOKBACK_DAYS = 365
 LAST_DAY_KEY = "sec_ipo.last_day"
+# The SEC ticker fetch stamp the listed-issuer flags were last refreshed against (see refresh_listed_flags).
+REF_STAMP_KEY = "corp.sec_ipo.ref_stamp"
 DEAL_KEY_PREFIX = "sec_ipo.deal:"
 NO_FILE_STATUSES = frozenset({403, 404})
 
@@ -417,6 +419,39 @@ def load_deals(store: MarketsStore) -> dict[int, Deal]:
     return deals
 
 
+def _sec_fetched_at(stored: CorpEvent, stage_date: date) -> datetime:
+    """The stored row's own SEC fetch time, so a reference refresh does not make the row look newly fetched."""
+    for src in stored.sources:
+        if src.provider == PROVIDER:
+            return src.fetched_at
+    if stored.updated_at is not None:
+        return stored.updated_at
+    return datetime.combine(stage_date, time.min, tzinfo=UTC)
+
+
+def refresh_listed_flags(
+    store: MarketsStore, deals: Mapping[int, Deal], issuers: Mapping[int, SecIssuer]
+) -> int:
+    """Re-flag stored deals after the SEC ticker list changed. Returns the number of rows rewritten.
+
+    ``upsert_merged`` overwrites ``listed_issuer`` every time but keeps a stored ``symbol`` (it is only ever
+    filled in, never cleared or replaced). So a row needs a rewrite only when the flag differs or when a symbol
+    can be added; comparing the symbol as well would rewrite a delisted issuer's row on every call.
+    """
+    rewritten = 0
+    for deal in deals.values():
+        stored = store.get_corp(deal.event_id)
+        if stored is None:
+            continue
+        issuer = issuers.get(deal.cik)
+        listed = issuer is not None
+        if bool(stored.fields.get("listed_issuer")) == listed and not (stored.symbol is None and issuer is not None):
+            continue
+        persist_deal(store, deal, issuer=issuer, fetched_at=_sec_fetched_at(stored, deal.stage_date))
+        rewritten += 1
+    return rewritten
+
+
 def _ordered(rows: Iterable[IndexRow]) -> list[IndexRow]:
     return sorted(rows, key=lambda r: _FORM_ORDER.get(r.form, 9))
 
@@ -561,8 +596,16 @@ class SecIpoCollector:
         window = _day_window(start, today, self.max_days_per_run)
         deals = load_deals(store)
         issuers = cik_to_issuer(load_issuers(ctx.settings.ref_dir))
+        notes: list[str] = []
+        # Local work, done before the index walk so that a refused or unreachable SEC index cannot hold it back.
+        stamp = store.kv_get("ref.sec_tickers.fetched_at")
+        if issuers and isinstance(stamp, str) and store.kv_get(REF_STAMP_KEY) != stamp:
+            refreshed = refresh_listed_flags(store, deals, issuers)
+            store.kv_set(REF_STAMP_KEY, stamp)
+            if refreshed > 0:
+                notes.append(f"listed-issuer flags refreshed on {refreshed} deals (new SEC ticker list)")
         walk = await _walk_window(ctx, window, today, deals, issuers)
-        notes: list[str] = list(walk.notes)
+        notes.extend(walk.notes)
 
         resolved = _resolved_through(window, walk.outcomes)
         if resolved is not None:

@@ -177,12 +177,15 @@ class NewsPipeline:
         origin_detector: Any = None,
         gnews_decoder: Any = None,
         meta_fetcher: Callable[..., Any] | None = None,
+        linker_factory: Callable[[], Any] | None = None,
     ) -> None:
         self.settings = settings
         self.store = store
         self.registry = registry
         self.fetcher = fetcher
         self.linker = linker
+        # Rebuilds the linker from disk (see reload_reference); None means it cannot be reloaded.
+        self._linker_factory = linker_factory
         self.taxonomy = taxonomy
         self.scorer = scorer
         self.gate = gate
@@ -218,6 +221,9 @@ class NewsPipeline:
         from awareness.markets.nlp.sentiment import SentimentScorer
         from awareness.markets.nlp.taxonomy import TaxonomyClassifier
 
+        def _linker() -> Any:
+            return EntityLinker.from_settings(settings)
+
         extractor: Extractor | None = None
         date_fetcher: Extractor | None = None
         gnews_decoder: Any = None
@@ -251,7 +257,8 @@ class NewsPipeline:
             store=store,
             registry=registry,
             fetcher=fetcher,
-            linker=EntityLinker.from_settings(settings),
+            linker=_linker(),
+            linker_factory=_linker,
             taxonomy=TaxonomyClassifier(settings.config_file("taxonomy.yaml")),
             scorer=SentimentScorer(settings.sentiment_backend, model_name=settings.finbert_model),
             gate=QualityGate(max_age_days=settings.max_item_age_days, rules_path=settings.config_file("quality_rules.yaml")),
@@ -267,6 +274,20 @@ class NewsPipeline:
             gnews_decoder=gnews_decoder,
             meta_fetcher=meta_fetcher,
         )
+
+    def reload_reference(self) -> bool:
+        """Rebuild the entity linker so a freshly downloaded SEC ticker list takes effect.
+
+        The linker is read from disk once at build time; without this a running service would
+        never link to tickers that were downloaded after it started. Synchronous (run it in a
+        thread). The swap is a single attribute assignment, so ``_enrich`` in a worker thread sees
+        either the old or the new linker. A factory error propagates and the old linker stays.
+        """
+        if self._linker_factory is None:
+            return False
+        new_linker = self._linker_factory()
+        self.linker = new_linker
+        return True
 
     # ── public API ────────────────────────────────────────────────────────
 
