@@ -338,3 +338,37 @@ def test_long_exception_text_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
     assert reason is not None
     assert len(reason) <= len("OSError: ") + 301
     assert "\n" not in reason
+
+
+def test_pipeline_error_is_one_capped_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from awareness.markets.news.pipeline import NewsPipeline
+
+    def huge_build(**kwargs: Any) -> None:
+        raise RuntimeError("line one\n" + "x" * 2000)
+
+    monkeypatch.setattr(NewsPipeline, "build", staticmethod(huge_build))
+    svc = _service(tmp_path)
+    try:
+        svc.build_pipeline()
+    finally:
+        _close(svc)
+    assert svc.pipeline_error is not None
+    assert "\n" not in svc.pipeline_error
+    assert len(svc.pipeline_error) <= len("RuntimeError: ") + 301
+
+
+def test_learned_error_is_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from awareness.markets.ml.heads import SoftmaxHead
+
+    def huge_load(path: Path) -> None:
+        raise OSError("y" * 2000 + "\nmore")
+
+    monkeypatch.setattr(SoftmaxHead, "load", staticmethod(huge_load))
+    models = LearnedModels("intfloat/multilingual-e5-small")
+    models.models_dir = tmp_path
+    (tmp_path / "relevance_head.npz").write_bytes(b"")
+    models.load()
+    error = models.status["error"]
+    assert error is not None
+    assert "\n" not in error
+    assert len(error) <= len("OSError: ") + 301

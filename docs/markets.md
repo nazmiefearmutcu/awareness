@@ -174,5 +174,6 @@ returns `nlp_degraded`. The block says which backends are actually running, so a
 pipeline failed to build), `sentiment_fallback` (FinBERT is not active, so sentiment is lexicon-based) and
 `learned_unavailable` (the embedder or relevance head did not load). `building`, `off`, `not_loaded` and `disabled`
 are not degraded: a first run that is still downloading models is not broken. `/status` also adds one note per
-reason to `meta.notes`. Reading the block never loads the embedder. Error and fallback texts are capped at 300
-characters (`Type: message`, newlines collapsed), so a long exception cannot flood the response.
+reason to `meta.notes`. Reading the block never loads the embedder. The exception text inside `pipeline_error`,
+`learned.error`, `sentiment.fallback_reason` and the reason messages is one line (newlines collapsed), and its
+message part is capped at 300 characters, followed by `…` when cut; the `Type: ` prefix is added in front of it.

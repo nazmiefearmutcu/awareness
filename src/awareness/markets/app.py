@@ -22,6 +22,7 @@ from awareness.markets import __version__
 from awareness.markets.api import MarketsAPI, create_markets_router
 from awareness.markets.collectors.base import Collector, CollectorContext
 from awareness.markets.config import MarketsSettings, get_markets_settings
+from awareness.markets.errtext import short_error
 from awareness.markets.http import Fetcher
 from awareness.markets.scheduler import MarketsRunner, default_collectors
 from awareness.markets.sources.registry import PublisherRegistry
@@ -55,7 +56,7 @@ class MarketsService:
                 settings=self.settings, store=self.store, registry=self.registry, fetcher=self.fetcher
             )
         except Exception as exc:  # news collectors will fail loudly and report health
-            self.pipeline_error = f"{type(exc).__name__}: {exc}"
+            self.pipeline_error = short_error(exc)
             log.error("news pipeline unavailable: %s", self.pipeline_error)
 
     def context(self) -> CollectorContext:

@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from awareness.markets.config import PACKAGE_DATA_DIR
+from awareness.markets.errtext import short_error
 from awareness.markets.models import NewsItem, SentimentScore
 
 log = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ class LearnedModels:
                 embedder.load()
                 self.embedder = embedder
             except Exception as exc:  # reported through health / pipeline stats, never silent
-                self.error = f"{type(exc).__name__}: {exc}"
+                self.error = short_error(exc)
                 log.error("learned news models unavailable: %s", self.error)
             finally:
                 self._loaded = True

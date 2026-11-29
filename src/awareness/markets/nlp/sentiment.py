@@ -26,6 +26,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from typing import Any, Literal
 
+from awareness.markets.errtext import short_error
 from awareness.markets.models import EntityRef, SentimentLabel, SentimentScore
 from awareness.markets.nlp.lexicon import LEXICON_MODEL, LexiconScorer, label_for_score
 
@@ -101,14 +102,6 @@ def clear_finbert_cache() -> None:
 
 def _clamp(value: float) -> float:
     return max(-1.0, min(1.0, value))
-
-
-def _short(exc: BaseException) -> str:
-    """``Type: message`` for status reports, with the message capped so a huge error stays readable."""
-    text = " ".join(str(exc).split())
-    if len(text) > 300:
-        text = text[:300] + "…"
-    return f"{type(exc).__name__}: {text}"
 
 
 def is_english(language: str | None) -> bool:
@@ -308,7 +301,7 @@ class SentimentScorer:
             except (ImportError, OSError, RuntimeError) as exc:
                 if backend == "finbert":
                     raise RuntimeError(f"FinBERT backend unavailable: {exc}") from exc
-                self.fallback_reason = _short(exc)
+                self.fallback_reason = short_error(exc)
                 log.warning("FinBERT unavailable (%s); using lexicon backend %s", exc, LEXICON_MODEL)
 
     @property
@@ -418,7 +411,7 @@ class SentimentScorer:
                 )
                 # Reason first: a status read that sees the lexicon model must also see why.
                 self.fallback_reason = (
-                    f"FinBERT inference failed {self._inference_failures} times in a row: {_short(exc)}"
+                    f"FinBERT inference failed {self._inference_failures} times in a row: {short_error(exc)}"
                 )
                 self._finbert = None
             return [self._lexicon.score(t) for t in texts]
