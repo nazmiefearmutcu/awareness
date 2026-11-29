@@ -140,3 +140,18 @@ async def test_recluster_joins_paraphrases_through_stored_embeddings(pipeline: N
     await pipeline.recluster()
     after = pipeline.store.get_news_many([i.id for i in stored])
     assert len({i.story_id for i in after}) == 1
+
+
+async def test_recluster_rescores_items_whose_story_shrank(pipeline: NewsPipeline) -> None:
+    raw = _raw("https://www.ft.com/content/abc", "Brent crude oil prices jump as Iran targets tankers in Hormuz",
+               summary="Oil prices rose after attacks on tankers", feed="ft.world", publisher="ft",
+               author=None)
+    (item,) = await pipeline.process([raw])
+    assert item.quality_label == "low"  # headline-only, nobody corroborates it
+    inflated = item.model_copy(update={"quality_label": "standard", "quality_score": 70.0,
+                                       "quality_reasons": ["tier2:+38", "corroboration:+10"]})
+    pipeline.store.upsert_news([inflated])  # what a split mega-story left behind
+    await pipeline.recluster()
+    stored = pipeline.store.get_news(item.id)
+    assert stored is not None and stored.quality_label == "low"
+    assert not any(r.startswith("corroboration:") for r in stored.quality_reasons)

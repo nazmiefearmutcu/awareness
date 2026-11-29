@@ -414,10 +414,10 @@ class NewsPipeline:
             for item in group:
                 base = original[item.id]
                 updated = item
-                rescored = (
-                    self._rescore_existing(item, now, corroboration, corroborated=_corroborated_with_substance(item, group))
-                    if corroboration > 1 or base.story_id != story_id
-                    else None
+                # Always re-score: a stored score may still carry the corroboration of a story this item no longer
+                # belongs to (its story id can survive a split when it was the story's first item).
+                rescored = self._rescore_existing(
+                    item, now, corroboration, corroborated=_corroborated_with_substance(item, group)
                 )
                 if rescored is not None:
                     updated = rescored.model_copy(update={"story_id": story_id})
