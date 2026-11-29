@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 
 from awareness.markets.app import MarketsService, create_app
 from awareness.markets.config import MarketsSettings
+from awareness.markets.ml.heads import SoftmaxHead
+from awareness.markets.news.pipeline import NewsPipeline
 from awareness.markets.news.relevance import LearnedModels
 from awareness.markets.nlp import sentiment
 from awareness.markets.nlp.sentiment import SentimentScorer
@@ -341,8 +343,6 @@ def test_long_exception_text_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_pipeline_error_is_one_capped_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from awareness.markets.news.pipeline import NewsPipeline
-
     def huge_build(**kwargs: Any) -> None:
         raise RuntimeError("line one\n" + "x" * 2000)
 
@@ -358,8 +358,6 @@ def test_pipeline_error_is_one_capped_line(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_learned_error_is_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from awareness.markets.ml.heads import SoftmaxHead
-
     def huge_load(path: Path) -> None:
         raise OSError("y" * 2000 + "\nmore")
 
