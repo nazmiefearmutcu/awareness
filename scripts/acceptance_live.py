@@ -47,9 +47,22 @@ class Gate:
         body = self.get("/news", hours=24, limit=200)
         rows = body["data"]
         no_substance = [r for r in rows if not (r.get("display_summary") or r.get("substance") in ("full", "summary"))]
+        # Same thresholds as the quality gate (official publishers are exempt there, so they are here too).
+        from awareness.markets.config import get_markets_settings  # noqa: PLC0415
+        from awareness.markets.news.quality import (  # noqa: PLC0415
+            _OFFICIAL_KINDS,
+            LEARNED_CAP,
+            LEARNED_PROMO_CAP,
+        )
+        from awareness.markets.sources.registry import PublisherRegistry  # noqa: PLC0415
+
+        registry = PublisherRegistry.load(get_markets_settings().config_file("publishers.yaml"))
+        official = {p.id for p in registry.all() if p.kind in _OFFICIAL_KINDS}
         learned_bad = [
             r for r in rows
-            if (r.get("relevance") or {}).get("offtopic", 0) >= 0.6 or (r.get("relevance") or {}).get("promo", 0) >= 0.8
+            if r.get("publisher_id") not in official
+            and ((r.get("relevance") or {}).get("offtopic", 0) >= LEARNED_CAP
+                 or (r.get("relevance") or {}).get("promo", 0) >= LEARNED_PROMO_CAP)
         ]
         gnews = [r for r in rows if str(r.get("url", "")).startswith("https://news.google.com/")]
         publishers = {r.get("publisher_id") for r in rows}
