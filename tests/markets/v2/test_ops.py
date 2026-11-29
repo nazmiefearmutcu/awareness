@@ -166,3 +166,42 @@ def test_corporate_cap_is_announced_and_filings_keep_the_newest(tmp_path: Path) 
             "from": (today - timedelta(days=10)).isoformat(), "to": today.isoformat(), "types": "filing", "limit": 3,
         }).json()
     assert len(body["data"]) == 3 and any(n.startswith("capped at 3 rows") for n in body["meta"]["notes"])
+
+
+def test_rows_carry_the_story_independent_source_count_and_single_story_route(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    store = MarketsStore(settings.store_path)
+    now = datetime.now(UTC)
+
+    def item(iid: str, pub: str, hours_ago: float, label: str = "standard") -> NewsItem:
+        return NewsItem(id=iid, url=f"https://{pub}.example/{iid}", title=f"Story headline {iid}", publisher_id=pub,
+                        publisher_name=pub.upper(), publisher_domain=f"{pub}.example", publisher_tier=2,
+                        published_at=now - timedelta(hours=hours_ago), first_seen_at=now, feed_id=f"{pub}.f",
+                        quality_label=label, quality_score=70, story_id="s1",  # type: ignore[arg-type]
+                        summary="A substantive publisher summary of the event for the reader.", substance="summary")
+
+    members = [item("a", "reuters", 3), item("b", "cnbc", 2), item("c", "cnbc", 1, label="rejected")]
+    store.upsert_news(members)
+    store.upsert_stories([Story(
+        id="s1", title="Story headline a", lead_item_id="a", item_ids=["a", "b", "c"], publishers=["reuters", "cnbc"],
+        corroboration=2, first_seen_at=now, last_updated_at=now,
+        sources=[{"item_id": m.id, "publisher_id": m.publisher_id, "published_at": m.published_at.isoformat()}
+                 for m in members[:2]],  # the pipeline lists live members only (rejected ones never refresh a story)
+    )])
+    store.close()
+    with TestClient(create_app(settings, start_runner=False)) as client:
+        rows = client.get("/v1/markets/news", params={"hours": 24}).json()["data"]
+        story_rows = client.get("/v1/markets/stories", params={"hours": 24}).json()["data"]
+        single = client.get("/v1/markets/stories/s1").json()["data"]
+        with_rejected = client.get("/v1/markets/stories/s1", params={"include_rejected": True}).json()["data"]
+        detail = client.get("/v1/markets/news/a").json()["data"]
+        missing = client.get("/v1/markets/stories/nope")
+    (row,) = rows  # collapsed to one row per story
+    assert row["story_size"] == 3 and row["story_corroboration"] == 2
+    assert story_rows[0]["lead"]["story_corroboration"] == 2 and story_rows[0]["lead"]["story_size"] == 3
+    assert single["lead"]["id"] == "a" and [i["id"] for i in single["items"]] == ["b", "a"]
+    assert all(i["story_corroboration"] == 2 for i in single["items"])
+    assert single["latest_published_at"] == members[1].published_at.isoformat()
+    assert [i["id"] for i in with_rejected["items"]] == ["c", "b", "a"]
+    assert detail["story_corroboration"] == 2 and detail["story_size"] == 3
+    assert missing.status_code == 404

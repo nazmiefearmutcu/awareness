@@ -186,6 +186,7 @@ def _story_brief(store: MarketsStore, story_id: str | None, registry: PublisherR
         "id": story.id,
         "title": story.title,
         "corroboration": story.corroboration,
+        "size": len(story.item_ids),
         "first_seen_at": story.first_seen_at.isoformat(),
         "last_updated_at": story.last_updated_at.isoformat(),
         "publishers": publishers,
@@ -211,13 +212,19 @@ def _news_dict(
     item: NewsItem,
     story_sizes: dict[str, int] | None = None,
     stand_in: dict[str, NewsItem] | None = None,
+    story_corroboration: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Wire shape of one item. ``display_summary`` is what a terminal should show under the headline: the item's
     own summary, or — for a headline-only item corroborated in its story — the summary of the member with substance,
-    named in ``display_summary_publisher`` (``summary_source: "corroborating"``)."""
+    named in ``display_summary_publisher`` (``summary_source: "corroborating"``).
+
+    ``story_size`` counts the story's members (syndicated copies and wire reposts included); ``story_corroboration``
+    counts its independent sources (the story's ``corroboration``), which is what "N sources" should show."""
     data = item.public_dict()
     if story_sizes is not None and item.story_id:
         data["story_size"] = story_sizes.get(item.story_id, 1)
+    if story_corroboration is not None and item.story_id:
+        data["story_corroboration"] = story_corroboration.get(item.story_id, 1)
     data["display_summary"] = item.summary if item.substance in ("full", "summary") else None
     data["display_summary_publisher"] = item.publisher_name if data["display_summary"] else None
     other = (stand_in or {}).get(item.story_id or "")
@@ -306,16 +313,15 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             cursor=cursor,
         )
         items, next_cursor = store.query_news(query)
-        sizes: dict[str, int] = {}
-        for sid in {i.story_id for i in items if i.story_id}:
-            st = store.get_story(sid)
-            sizes[sid] = len(st.item_ids) if st else 1
+        stories = {st.id: st for st in store.get_stories([i.story_id for i in items if i.story_id])}
+        sizes = {sid: len(st.item_ids) for sid, st in stories.items()}
+        corroboration = {sid: st.corroboration for sid, st in stories.items()}
         notes = []
         if not items:
             notes.append("no news matched the filters" + (" (quality floor: " + min_quality + ")" if min_quality else ""))
         stand_in = _stand_ins(store, items)
         return api.envelope(
-            [_news_dict(i, sizes, stand_in) for i in items],
+            [_news_dict(i, sizes, stand_in, corroboration) for i in items],
             providers=NEWS_PROVIDERS,
             filters={
                 "symbols": query.symbols, "countries": query.countries, "topics": query.topics,
@@ -337,6 +343,9 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             raise HTTPException(status_code=404, detail="news item not found")
         data = item.public_dict()
         data["story"] = _story_brief(store, item.story_id, api.get_registry())
+        if data["story"] is not None:
+            data["story_size"] = data["story"]["size"]  # same count as /news rows (members recorded on the story)
+            data["story_corroboration"] = data["story"]["corroboration"]
         return api.envelope(data, providers=NEWS_PROVIDERS)
 
     @router.get("/stories")
@@ -369,10 +378,33 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             if lead is None or lead.story_id != s.id or QUALITY_ORDER[lead.quality_label] < QUALITY_ORDER["standard"]:
                 continue  # stale story row (lead re-clustered elsewhere) or hidden lead
             row = s.model_dump(mode="json")
-            row["lead"] = _news_dict(lead)
+            row["lead"] = _news_dict(lead, {s.id: len(s.item_ids)}, story_corroboration={s.id: s.corroboration})
             row["latest_published_at"] = newest[s.id].isoformat()
             out.append(row)
         return api.envelope(out, providers=NEWS_PROVIDERS, filters={"symbols": symbols, "hours": hours})
+
+    @router.get("/stories/{story_id}")
+    def get_story(story_id: str, include_rejected: bool = False) -> dict[str, Any]:
+        """One story: its row, its lead and its members (newest first). Rejected members (duplicates, off-topic
+        copies) are left out unless ``include_rejected=true``."""
+        store = api.get_store()
+        story = store.get_story(story_id)
+        if story is None:
+            raise HTTPException(status_code=404, detail="story not found")
+        members = [m for m in store.get_news_many(story.item_ids) if m.story_id == story.id]
+        if not include_rejected:
+            members = [m for m in members if m.quality_label != "rejected"]
+        members.sort(key=lambda m: m.published_at, reverse=True)
+        sizes, corroboration = {story.id: len(story.item_ids)}, {story.id: story.corroboration}
+        lead = next((m for m in members if m.id == story.lead_item_id), None)
+        row = story.model_dump(mode="json")
+        row["latest_published_at"] = _story_newest(story).isoformat()
+        row["lead"] = _news_dict(lead, sizes, story_corroboration=corroboration) if lead is not None else None
+        row["items"] = [_news_dict(m, sizes, story_corroboration=corroboration) for m in members]
+        notes = [] if lead is not None else [
+            "the story's lead is rejected (include_rejected=true shows it) or was re-clustered into another story"
+        ]
+        return api.envelope(row, providers=NEWS_PROVIDERS, notes=notes)
 
     # ── sentiment ─────────────────────────────────────────────────────────
 

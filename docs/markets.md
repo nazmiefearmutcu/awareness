@@ -131,6 +131,9 @@ ML: `EMBED_MODEL` (default `intfloat/multilingual-e5-small`), `ML_ENABLED`.
 `latest_published_at` (newest member). `corroboration` counts independent sources: a syndicated copy counts as its
 origin and verbatim-identical headlines across outlets (wire copies) count once. Semantic joins need cosine ≥ 0.92
 (≥ 0.90 with a shared market entity) to a member AND ≥ 0.90 to the story centroid, so stories cannot chain.
+News rows, story leads and `/news/{id}` carry `story_size` (members recorded on the story, copies included) and
+`story_corroboration` (independent sources — show this as "N sources"). `GET /stories/{story_id}` returns one
+story with `latest_published_at`, its lead and its members newest first (`include_rejected=true` adds rejected ones).
 
 **Calendar details.** FRED's public release calendar (`econ.fred_calendar`) supplies the US schedule beyond the
 current week (BLS refuses this client). MQL5 publishes one week at a time, so next week's forecasts appear when it
