@@ -27,3 +27,7 @@ tqdm/completion.sh
 tqdm/tqdm.1
 # urllib3: Emscripten/Pyodide browser backend, never imported on CPython for Windows.
 urllib3/contrib/emscripten/*
+# pandas: packaging metadata; pandas only mentions pyproject.toml in comments and never reads it at runtime.
+pandas/pyproject.toml
+# pyarrow: test-only C++ extension, imported only by pyarrow/tests/test_cpp_internals.py.
+pyarrow/_pyarrow_cpp_tests*.pyd
