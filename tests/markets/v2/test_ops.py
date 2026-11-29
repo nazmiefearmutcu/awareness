@@ -13,7 +13,7 @@ from awareness.markets.app import create_app
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.config import MarketsSettings
 from awareness.markets.health import HealthTracker
-from awareness.markets.models import CorpEvent, EconEvent, IndicatorPoint, ProviderRef
+from awareness.markets.models import CorpEvent, EconEvent, IndicatorPoint, NewsItem, ProviderRef, Story
 from awareness.markets.routes.status import DATASETS, verdict
 from awareness.markets.scheduler import MarketsRunner
 from awareness.markets.store import MarketsStore
@@ -89,3 +89,30 @@ async def test_collector_timeout_is_recorded_with_a_reason(tmp_path: Path) -> No
         await runner.run_once("slow.collector")
     health = store.get_health("slow.collector")
     assert health is not None and "time limit" in (health.last_error or "")
+
+
+def test_stories_window_follows_member_publication_not_rebuild_time(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    store = MarketsStore(settings.store_path)
+    now = datetime.now(UTC)
+
+    def item(iid: str, story: str, published: datetime) -> NewsItem:
+        return NewsItem(id=iid, url=f"https://www.cnbc.com/{iid}", title=f"Headline {iid}", publisher_id="cnbc",
+                        publisher_name="CNBC", publisher_domain="cnbc.com", publisher_tier=1, published_at=published,
+                        first_seen_at=now, feed_id="cnbc.world", quality_label="standard", quality_score=70,
+                        story_id=story)
+
+    old, fresh = item("old", "s-old", now - timedelta(days=5)), item("new", "s-new", now - timedelta(hours=2))
+    store.upsert_news([old, fresh])
+    store.upsert_stories([  # both rows were just rebuilt (last_updated_at = now)
+        Story(id=it.story_id, title=it.title, lead_item_id=it.id, item_ids=[it.id],
+                                 publishers=["cnbc"], first_seen_at=now, last_updated_at=now,
+                                 sources=[{"item_id": it.id, "publisher_id": "cnbc",
+                                           "published_at": it.published_at.isoformat()}])
+        for it in (old, fresh)
+    ])
+    store.close()
+    with TestClient(create_app(settings, start_runner=False)) as client:
+        body = client.get("/v1/markets/stories", params={"hours": 24}).json()
+    assert [s["id"] for s in body["data"]] == ["s-new"]
+    assert body["data"][0]["latest_published_at"].startswith(fresh.published_at.isoformat()[:16])

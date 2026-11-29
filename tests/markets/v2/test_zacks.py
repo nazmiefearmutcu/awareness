@@ -15,6 +15,7 @@ import pytest
 from awareness.markets.calendar.corp_merge import upsert_merged
 from awareness.markets.calendar.corporate import corp_event_id
 from awareness.markets.calendar.zacks import (
+    DATE_FIX_KEY,
     ZacksEarningsCollector,
     decode_zacks_payload,
     parse_zacks_payload,
@@ -56,10 +57,11 @@ def _mutate(text: str, fn: Any) -> str:
 # ── URL and payload shape ───────────────────────────────────────────────────
 
 
-def test_url_uses_utc_midnight_timestamp_for_the_day() -> None:
-    ts = calendar.timegm(FUTURE_DAY.timetuple())
+def test_url_uses_utc_noon_timestamp_for_the_day() -> None:
+    # Zacks reads the stamp in US Central time: 00:00 UTC would be the previous day there (verified live 2026-11-29).
+    ts = calendar.timegm(FUTURE_DAY.timetuple()) + 12 * 3600
     url = zacks_url(FUTURE_DAY)
-    assert ts % 86400 == 0
+    assert ts % 86400 == 12 * 3600
     assert url.startswith("https://www.zacks.com/includes/classes/z2_class_calendarfunctions_data.php?")
     assert f"date={ts}&" in url
     assert url.endswith(f"&_={ts}")
@@ -366,3 +368,22 @@ def test_zacks_and_yahoo_events_with_same_id_keep_both_sources(tmp_path: Path) -
     assert merged is not None
     assert len(merged.sources) == 2
     assert {ref.provider for ref in merged.sources} == {"zacks", "yahoo"}
+
+
+def test_first_run_after_the_date_fix_drops_shifted_zacks_only_rows(tmp_path: Path) -> None:
+    http = FakeHttp({FUTURE_DAY: _load("zacks_2026-12-02.js")}, default=EMPTY)
+    ctx = _ctx(tmp_path, http)
+    shifted = CorpEvent(id=corp_event_id("earnings", "CRM", FUTURE_DAY + timedelta(days=1)), type="earnings",
+                        symbol="CRM", company="Salesforce", date=FUTURE_DAY + timedelta(days=1),
+                        sources=[ProviderRef(provider="zacks", fetched_at=NOW)])
+    shared = CorpEvent(id=corp_event_id("earnings", "AAPL", FUTURE_DAY), type="earnings", symbol="AAPL",
+                       company="Apple", date=FUTURE_DAY, sources=[ProviderRef(provider="zacks", fetched_at=NOW),
+                                                 ProviderRef(provider="sec", fetched_at=NOW)])
+    ctx.store.upsert_corp_events([shifted, shared])
+    result = asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(ctx))
+    assert ctx.store.get_corp(shifted.id) is None
+    assert ctx.store.get_corp(shared.id) is not None
+    assert ctx.store.kv_get(DATE_FIX_KEY)["removed"] == 1
+    assert any("one-day date shift" in n for n in result.notes)
+    again = asyncio.run(ZacksEarningsCollector(sleep=FakeSleep()).run(ctx))
+    assert not any("date shift" in n for n in again.notes)

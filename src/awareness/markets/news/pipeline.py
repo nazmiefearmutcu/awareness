@@ -47,7 +47,7 @@ FINANCE_FEED_CATEGORIES = {
 EXCERPT_CHARS = 400
 # Bump when entity/taxonomy/sentiment/quality rules change: the service then re-enriches the
 # recent window once at startup so stored items follow the current rules.
-NLP_VERSION = "2026-11-29.v2"
+NLP_VERSION = "2026-11-29.v3"
 
 
 # ── component protocols (implemented in nlp/, news/quality.py, news/cluster.py) ──
@@ -339,6 +339,7 @@ class NewsPipeline:
         ids = [i.id for i in self.store.recent_news(now - timedelta(hours=hours), min_quality="rejected", limit=20000)]
         done = 0
         for start in range(0, len(ids), chunk):
+            await self._decode_stored_gnews(ids[start : start + chunk])
             async with self._lock:
                 done += await asyncio.to_thread(self._reenrich_sync, hours, ids[start : start + chunk])
         log.info("reenrich: %d items re-scored with NLP %s", done, NLP_VERSION)
@@ -387,11 +388,18 @@ class NewsPipeline:
             if i.quality_label != "rejected"
         ]
         items.sort(key=lambda i: (i.published_at, i.id))
+        vectors = self._pool_vectors(items)
         processed: list[NewsItem] = []
         assigned: dict[str, str] = {}
         for item in items:
             probe = item.model_copy(update={"story_id": None})
-            story_id = self.clusterer.find_story(probe, processed) or self.clusterer.new_story_id(item)
+            story_id = self.clusterer.find_story(probe, processed)
+            if story_id is None and item.id in vectors:
+                draft = _Draft(raw=RawNewsItem(url=item.url, title=item.title, feed_id=item.feed_id,
+                                               publisher_id=item.publisher_id),
+                               publisher=None, item=probe, timestamp_source="feed", vector=vectors[item.id])
+                story_id = self._semantic_story(draft, processed, vectors)
+            story_id = story_id or self.clusterer.new_story_id(item)
             assigned[item.id] = story_id
             processed.append(item.model_copy(update={"story_id": story_id}))
         groups: dict[str, list[NewsItem]] = {}
@@ -456,6 +464,33 @@ class NewsPipeline:
             resolved_from[url] = raw.url
             out.append(raw.model_copy(update={"url": url}))
         return out, resolved_from
+
+    async def _decode_stored_gnews(self, ids: list[str]) -> int:
+        """Stored items still pointing at a Google News redirect get the publisher URL (their id is kept)."""
+        if self.gnews_decoder is None:
+            return 0
+        from awareness.markets.news.feeds import canonicalize_url
+        from awareness.markets.news.gnews_decode import is_gnews_redirect
+
+        items = [i for i in self.store.get_news_many(ids) if is_gnews_redirect(i.url)]
+        if not items:
+            return 0
+        try:
+            decoded = await self.gnews_decoder.decode_many([i.url for i in items], limit=40)
+        except Exception as exc:  # best effort
+            log.warning("google news decoding of stored items failed: %s", exc)
+            return 0
+        if not decoded:
+            return 0
+        async with self._lock:  # re-read under the lock so a concurrent rescoring is not overwritten
+            fresh = self.store.get_news_many([i.id for i in items])
+            updated = [
+                i.model_copy(update={"url": canonicalize_url(decoded[i.url]), "resolved_from": i.url})
+                for i in fresh if decoded.get(i.url)
+            ]
+            if updated:
+                self.store.upsert_news(updated)
+        return len(updated)
 
     def _apply_summaries_sync(self, d: _Draft) -> None:
         """Feed summary cleaned, or a lead summary from the body; then the item's substance (no network)."""

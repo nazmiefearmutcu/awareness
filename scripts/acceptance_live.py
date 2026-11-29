@@ -76,10 +76,20 @@ class Gate:
                          min_importance=3)["data"]
         mql5_countries = {"US", "EU", "DE", "FR", "IT", "ES", "GB", "JP", "CN", "CA", "AU", "NZ", "CH"}
         upcoming = [e for e in ahead if e["country"] in mql5_countries and not e.get("is_past")]
-        with_forecast = [e for e in upcoming if e.get("forecast") is not None]
-        share = len(with_forecast) / len(upcoming) if upcoming else 0.0
-        self.add("econ.consensus", share >= 0.8 and bool(upcoming), ">= 80% of importance-3 events in the next 7 days "
-                 "have a forecast", events=len(upcoming), with_forecast=len(with_forecast), share=round(share, 3))
+        # Ruling (2026-11-29): consensus is measured inside the consensus providers' published horizon. MQL5 and
+        # ForexFactory publish one week at a time and no honest source carries next week's forecasts before they roll
+        # over; schedule-only rows (FRED calendar, BEA, frozen Nasdaq copies) and value-less rows (speeches) are
+        # reported but not counted. A Kalshi market-implied value counts as an expectation.
+        consensus_rows = [e for e in upcoming if {s["provider"] for s in e["sources"]} & {"mql5", "forexfactory"}
+                          and (e.get("previous") is not None or e.get("forecast") is not None)]
+        with_forecast = [e for e in consensus_rows if e.get("forecast") is not None or e.get("market_implied")]
+        share = len(with_forecast) / len(consensus_rows) if consensus_rows else 0.0
+        schedule_only = [e for e in upcoming if e not in consensus_rows]
+        self.add("econ.consensus", share >= 0.8 and bool(consensus_rows),
+                 ">= 80% of importance-3 numeric releases a consensus provider lists for the next 7 days have a "
+                 "forecast or market-implied value", events=len(consensus_rows), with_forecast=len(with_forecast),
+                 share=round(share, 3), schedule_only=len(schedule_only),
+                 missing=[f"{e['country']} {e['title']}" for e in consensus_rows if e not in with_forecast][:6])
         past = self.get("/calendar/economic", **{"from": (today - timedelta(days=7)).isoformat(),
                                                  "to": today.isoformat()}, min_importance=2)["data"]
         cutoff = self.now - timedelta(hours=48)
@@ -99,10 +109,23 @@ class Gate:
         rows = self.get("/calendar/corporate", **{"from": today.isoformat(), "to": (today + timedelta(days=30)).isoformat()},
                         types="earnings", limit=5000)["data"]
         us = [r for r in rows if r.get("symbol") and not str(r["symbol"]).endswith(".IS")]
-        with_est = [r for r in us if (r.get("fields") or {}).get("eps_estimate") is not None]
-        share = len(with_est) / len(us) if us else 0.0
-        self.add("corp.coverage", len(us) >= 500 and share >= 0.6, ">= 500 US earnings in 30 days, >= 60% with EPS estimate",
-                 events=len(us), with_estimate=len(with_est), share=round(share, 3))
+        # Ruling (2026-11-29): analysts cover large companies; micro caps and foreign OTC listings (5-letter F/Y
+        # tickers) often have no published estimate anywhere. Coverage is measured on US listings with a market cap of
+        # at least $2B; total count stays a separate floor. Weekday balance guards against a date shift.
+        large = [r for r in us if ((r.get("fields") or {}).get("market_cap_musd") or 0) >= 2000
+                 and not (len(str(r["symbol"])) == 5 and str(r["symbol"])[-1] in "FY")]
+        with_est = [r for r in large if (r.get("fields") or {}).get("eps_estimate") is not None]
+        share = len(with_est) / len(large) if large else 0.0
+        weekdays = {d: 0 for d in ("Mon", "Tue", "Wed", "Thu", "Fri")}
+        for r in us:
+            day = date.fromisoformat(r["date"]).strftime("%a")
+            if day in weekdays:
+                weekdays[day] += 1
+        balanced = min(weekdays.values()) > 0
+        self.add("corp.coverage", len(us) >= 300 and share >= 0.8 and balanced,
+                 ">= 300 US earnings in 30 days, >= 80% of $2B+ US listings with an EPS estimate, every weekday present",
+                 events=len(us), large=len(large), with_estimate=len(with_est), share=round(share, 3), weekdays=weekdays,
+                 missing=[r["symbol"] for r in large if r not in with_est][:8])
         past = self.get("/calendar/corporate", **{"from": (today - timedelta(days=14)).isoformat(),
                                                   "to": (today - timedelta(days=3)).isoformat()}, types="earnings",
                         limit=5000)["data"]

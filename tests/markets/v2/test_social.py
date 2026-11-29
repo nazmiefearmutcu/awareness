@@ -457,7 +457,8 @@ def test_wiki_titles_mapping() -> None:
     assert titles["AAPL"] == "Apple_Inc."
     assert titles["BRK-B"] == "Berkshire_Hathaway"
     assert titles["SOL"] == "Solana_(blockchain_platform)"
-    assert "SPY" not in titles and "QQQ" not in titles
+    # ETFs map to their fund articles (verified pageviews: SPY ~100-240/day, QQQ ~180/day)
+    assert titles["SPY"] == "SPDR_S&P_500_ETF_Trust" and titles["QQQ"] == "Invesco_QQQ"
 
 
 def test_social_universe_filters_non_social_symbols() -> None:

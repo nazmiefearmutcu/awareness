@@ -107,3 +107,36 @@ async def test_story_carries_sources_and_lead_with_substance(pipeline: NewsPipel
     assert story is not None and len(story.sources) == 2
     lead = next(i for i in stored if i.id == story.lead_item_id)
     assert lead.substance in ("full", "summary")
+
+
+async def test_stored_gnews_redirects_are_decoded_on_reenrich(pipeline: NewsPipeline) -> None:
+    redirect = "https://news.google.com/rss/articles/CBMiXYZ789?oc=5"
+    target = "https://www.cnbc.com/2026/11/28/fed-holds.html"
+    pipeline.gnews_decoder = FakeDecoder({})
+    (item,) = await pipeline.process([_raw(redirect, "Fed holds rates steady and signals patience on cuts",
+                                           summary=LONG_SUMMARY, feed="gnews.SPY", publisher="google_news",
+                                           origin_publisher_name="CNBC", origin_publisher_domain="cnbc.com")])
+    assert item.url == redirect
+    pipeline.gnews_decoder = FakeDecoder({redirect: target})
+    assert await pipeline._decode_stored_gnews([item.id]) == 1
+    stored = pipeline.store.get_news(item.id)
+    assert stored is not None and stored.id == item.id
+    assert stored.url == target and stored.resolved_from == redirect
+
+
+async def test_recluster_joins_paraphrases_through_stored_embeddings(pipeline: NewsPipeline) -> None:
+    a = _raw("https://www.cnbc.com/e.html", "Oil prices slide as OPEC+ weighs bigger output increase", summary=LONG_SUMMARY)
+    b = _raw("https://www.reuters.com/markets/commodities/crude-falls-producers-mull-supply-boost",
+             "Crude falls while producer group mulls supply boost", feed="reuters.markets", publisher="reuters",
+             author=None, hours_ago=0.7)
+    stored = await pipeline.process([a, b])
+    assert len({i.story_id for i in stored}) == 2  # no lexical overlap, no embeddings yet
+
+    class _Learned:
+        embed_model = "test-model"
+
+    pipeline.learned = _Learned()  # type: ignore[assignment]
+    pipeline.store.put_embeddings("test-model", {stored[0].id: [1.0, 0.0, 0.0], stored[1].id: [0.99, 0.05, 0.0]})
+    await pipeline.recluster()
+    after = pipeline.store.get_news_many([i.id for i in stored])
+    assert len({i.story_id for i in after}) == 1

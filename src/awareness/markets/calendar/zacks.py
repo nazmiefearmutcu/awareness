@@ -3,7 +3,11 @@
 Source (honest client, UA only; robots.txt has no ``Disallow`` for ``/includes/`` under ``User-agent: *``)::
 
     GET https://www.zacks.com/includes/classes/z2_class_calendarfunctions_data.php
-        ?calltype=eventscal&date=<unix ts of the day 00:00 UTC>&type=1&pagesize=500&_=<same ts>
+        ?calltype=eventscal&date=<unix ts of the day 12:00 UTC>&type=1&pagesize=500&_=<same ts>
+
+Zacks reads the timestamp in US Central time: 00:00 UTC is 18:00 of the PREVIOUS day there and returns that day's
+list (verified 2026-11-29: the 00:00 UTC stamp of 2026-12-03 returned CRM/SNOW, the Wednesday reporters, while
+12:00 UTC returned DG/KR/DOCU, the Thursday ones). Noon UTC is 06:00 Central on the same day.
 
 The response is JavaScript: ``window.app_data = { "data" : [ [cell, ...], ... ] };``.
 
@@ -71,8 +75,8 @@ _PCT_TOLERANCE = 0.06  # percentage points, plus 0.1 % relative
 
 
 def zacks_url(day: date) -> str:
-    """Calendar request for one day; the timestamp is that day's 00:00 UTC."""
-    ts = calendar.timegm(day.timetuple())
+    """Calendar request for one day; the timestamp is that day's 12:00 UTC (same calendar day in US Central)."""
+    ts = calendar.timegm(day.timetuple()) + 12 * 3600
     return f"{ZACKS_CALENDAR_URL}?calltype=eventscal&date={ts}&type=1&pagesize={_PAGE_SIZE}&_={ts}"
 
 
@@ -212,6 +216,22 @@ def _window(today: date) -> list[date]:
     return days
 
 
+DATE_FIX_KEY = "corp.zacks.date_fix_v1"
+
+
+def drop_shifted_rows(store: Any, today: date) -> int:
+    """Delete earnings rows that only Zacks supplied: they were stored one day late before the noon-UTC fix.
+
+    Rows another provider also supplied keep that provider's (more authoritative) date and stay. Runs once, after a
+    successful fetch, so the corrected rows replace the removed ones in the same run.
+    """
+    rows = store.query_corp(today - timedelta(days=400), today + timedelta(days=400), types=["earnings"], limit=500_000)
+    ids = [e.id for e in rows if e.sources and {s.provider for s in e.sources} == {PROVIDER}]
+    if ids:
+        store.delete_corp_events(ids)
+    return len(ids)
+
+
 class ZacksEarningsCollector:
     """Zacks earnings calendar, one request per business day, sequential with at least ``ZACKS_MIN_GAP_S`` between them."""
 
@@ -250,5 +270,10 @@ class ZacksEarningsCollector:
             succeeded += 1
         if succeeded == 0:
             raise FetchError(ZACKS_CALENDAR_URL, None, "no Zacks calendar day could be fetched")
+        if not ctx.store.kv_get(DATE_FIX_KEY):
+            removed = drop_shifted_rows(ctx.store, today)
+            ctx.store.kv_set(DATE_FIX_KEY, {"removed": removed, "at": ctx.now().isoformat()})
+            if removed:
+                notes.append(f"removed {removed} Zacks-only rows stored with the old one-day date shift")
         upserted = upsert_merged(ctx.store, events) if events else 0
         return CollectorResult(items=upserted, notes=notes)

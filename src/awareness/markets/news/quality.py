@@ -68,8 +68,8 @@ _DEFAULT_TOPIC_WEIGHT = 4
 # Thresholds chosen on the held-out split (training_report.json): P(offtopic) >= 0.6 is offtopic with precision
 # 0.83, >= 0.85 with 0.93; P(promo) needs >= 0.8 for precision >= 0.8 (rules catch most promo already).
 LEARNED_REJECT = 0.85  # learned P(offtopic) at/above which a non-official item is rejected
-LEARNED_CAP = 0.6  # learned P(offtopic) at/above which an item is at most "low"
-LEARNED_PROMO_CAP = 0.8  # learned P(opinion_promo + auto_generated) at/above which an item is at most "low"
+LEARNED_CAP = 0.7  # learned P(offtopic) at/above which an item is at most "low" (round-2 head: precision 0.81)
+LEARNED_PROMO_CAP = 0.9  # learned P(opinion_promo + auto_generated) at/above which an item is at most "low" (round-2: precision 0.85)
 PREMIUM_LEARNED_MARKET = 0.6  # premium needs learned market relevance at least this high
 NON_FINANCE_LEARNED_OVERRIDE = 0.5  # learned market relevance that overrides the keyword non_finance reject
 _MAX_CORROBORATION_POINTS = 15

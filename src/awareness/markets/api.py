@@ -19,7 +19,7 @@ from awareness.markets.calendar.sec_submissions import ensure_symbol_filings, si
 from awareness.markets.config import MarketsSettings
 from awareness.markets.health import HealthTracker
 from awareness.markets.http import Fetcher
-from awareness.markets.models import QUALITY_ORDER, NewsItem, ProviderHealth
+from awareness.markets.models import QUALITY_ORDER, NewsItem, ProviderHealth, Story
 from awareness.markets.sources.registry import PublisherRegistry
 from awareness.markets.store import MarketsStore, NewsQuery
 
@@ -39,6 +39,8 @@ CORP_PROVIDERS = [
 OPTIONAL_KEY_PROVIDERS = {"corp.alphavantage": "alphavantage_api_key", "corp.finnhub": "finnhub_api_key"}
 # Providers paused by the refusal breaker (Nasdaq answers this client 403); shown as one note instead of "failing".
 PAUSED_WHEN_REFUSED = frozenset({"econ.nasdaq", "corp.nasdaq"})
+FROZEN_ECON_PROVIDERS = frozenset({"nasdaq"})
+STALE_SOURCE_AGE = timedelta(days=7)
 FILING_PROVIDERS = ["corp.sec_filings", "corp.sec_submissions"]
 HOLIDAY_PROVIDERS = ["holidays.public", "holidays.exchanges"]
 MARKET_SENT_PROVIDERS = ["sent.cnn_fng", "sent.crypto_fng", "sent.cboe_vix", "sent.apewisdom"]
@@ -226,6 +228,20 @@ def _news_dict(
     return data
 
 
+def _story_newest(story: Story) -> datetime:
+    """Newest publication time among a story's members (``first_seen_at`` when no member carries one)."""
+    stamps = []
+    for src in story.sources:
+        raw = src.get("published_at")
+        if raw:
+            try:
+                stamp = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            stamps.append(stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC))
+    return max(stamps) if stamps else story.first_seen_at
+
+
 def _stand_ins(store: MarketsStore, items: Sequence[NewsItem]) -> dict[str, NewsItem]:
     """For stories with a headline-only member: the member with the most substance (its summary stands in)."""
     out: dict[str, NewsItem] = {}
@@ -330,20 +346,28 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         limit: int = Query(default=30, ge=1, le=100),
     ) -> dict[str, Any]:
         store = api.get_store()
-        stories = store.query_stories(
-            since=api.now() - timedelta(hours=hours),
+        since = api.now() - timedelta(hours=hours)
+        candidates = store.query_stories(
+            since=since,
             min_corroboration=min_corroboration,
             symbols=_csv(symbols, upper=True),
-            limit=limit,
+            limit=min(limit * 4, 400),
         )
+        # A story row is touched whenever it is rebuilt (re-clustering, re-enrichment), so ``last_updated_at`` alone
+        # would surface old news as fresh. The window and the order follow the newest member's publication time.
+        newest = {s.id: _story_newest(s) for s in candidates}
+        stories = sorted((s for s in candidates if newest[s.id] >= since), key=lambda s: newest[s.id], reverse=True)
         leads = {i.id: i for i in store.get_news_many([s.lead_item_id for s in stories])}
         out = []
         for s in stories:
+            if len(out) >= limit:
+                break
             lead = leads.get(s.lead_item_id)
             if lead is None or lead.story_id != s.id or QUALITY_ORDER[lead.quality_label] < QUALITY_ORDER["standard"]:
                 continue  # stale story row (lead re-clustered elsewhere) or hidden lead
             row = s.model_dump(mode="json")
             row["lead"] = _news_dict(lead)
+            row["latest_published_at"] = newest[s.id].isoformat()
             out.append(row)
         return api.envelope(out, providers=NEWS_PROVIDERS, filters={"symbols": symbols, "hours": hours})
 
@@ -480,10 +504,19 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         notes = [] if events else ["no economic events matched the filters"]
         now = api.now()
         rows = []
+        frozen = 0
         for e in events:
             row = e.model_dump(mode="json")
             row["is_past"] = e.scheduled_at <= now
+            # Only a paused provider (Nasdaq refuses this client) carries the row and its copy is old: shown, but
+            # flagged so the terminal can mark the values as a frozen snapshot rather than a live calendar.
+            row["stale"] = bool(e.sources) and all(
+                s.provider in FROZEN_ECON_PROVIDERS and now - s.fetched_at > STALE_SOURCE_AGE for s in e.sources
+            )
+            frozen += row["stale"]
             rows.append(row)
+        if frozen:
+            notes.append(f"{frozen} event(s) only come from a paused provider's frozen copy (stale=true)")
         return api.envelope(
             rows,
             providers=ECON_PROVIDERS,
