@@ -126,3 +126,18 @@ volume, insider Form 4, positioning, attention, transparent composite), `/sentim
 ML: `EMBED_MODEL` (default `intfloat/multilingual-e5-small`), `ML_ENABLED`.
 
 **Acceptance.** `python scripts/acceptance_live.py` checks the live service against the spec §8 thresholds.
+
+**Stories.** `/stories` lists stories of items published in the window at the default floor, ordered by
+`latest_published_at` (newest member). `corroboration` counts independent sources: a syndicated copy counts as its
+origin and verbatim-identical headlines across outlets (wire copies) count once. Semantic joins need cosine ≥ 0.92
+(≥ 0.90 with a shared market entity) to a member AND ≥ 0.90 to the story centroid, so stories cannot chain.
+
+**Calendar details.** FRED's public release calendar (`econ.fred_calendar`) supplies the US schedule beyond the
+current week (BLS refuses this client). MQL5 publishes one week at a time, so next week's forecasts appear when it
+rolls over. Rows only a paused provider backs with a copy older than 7 days carry `stale: true`. Zacks reads its
+date stamp in US Central time, so each day is requested at 12:00 UTC.
+
+**Known limits (2026-11-29).** Nasdaq (TLS fingerprint block) and Yahoo (429 on the crumb) refuse the honest
+client and stay paused; StockTwits sits behind a Cloudflare challenge and is not scheduled; GDELT rate-limits
+(cooldown honoured). Learned heads: reject precision 0.92, 6-class macro F1 0.67, sentiment accuracy 0.70
+(`data/models/training_report.json`).
