@@ -56,6 +56,10 @@ def spec_excludes() -> list[str]:
     raise AssertionError(f"no Analysis(excludes=...) in {SPEC}")
 
 
+def _stderr_tail(result: subprocess.CompletedProcess[str], lines: int = 15) -> str:
+    return "\n".join(result.stderr.strip().splitlines()[-lines:])
+
+
 def _run_simulation(excludes: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-I", "-c", SCRIPT, json.dumps(excludes)],
@@ -66,13 +70,20 @@ def _run_simulation(excludes: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _ml_stack_missing() -> bool:
+    # Assumes torch/transformers live in this interpreter's own site-packages: the child runs with
+    # -I, which ignores the user site, so a user-site-only install would be skipped here.
     return importlib.util.find_spec("torch") is None or importlib.util.find_spec("transformers") is None
 
 
 def test_spec_does_not_exclude_torch_cuda() -> None:
     excludes = spec_excludes()
-    assert "triton" in excludes  # the list was parsed, not empty
-    assert "torch.cuda" not in excludes
+    assert "triton" in excludes, "spec excludes list was not parsed (triton missing)"
+    # Sub-modules count too: excluding torch.cuda.amp breaks the same import chain.
+    bad = [x for x in excludes if x == "torch.cuda" or x.startswith("torch.cuda.")]
+    assert not bad, (
+        "torch.cuda must not be excluded: `import torch` imports it even on CPU builds; "
+        f"spec excludes {bad}"
+    )
 
 
 @pytest.mark.slow
@@ -80,8 +91,8 @@ def test_excluded_modules_do_not_break_torch_and_transformers() -> None:
     if _ml_stack_missing():
         pytest.skip("torch or transformers not installed")
     result = _run_simulation(spec_excludes())
-    assert result.returncode == 0, result.stderr.strip().splitlines()[-5:]
-    assert "ok" in result.stdout
+    assert result.returncode == 0, "simulated excludes broke the import; stderr tail:\n" + _stderr_tail(result)
+    assert result.stdout.startswith("ok "), f"unexpected stdout: {result.stdout!r}"
 
 
 @pytest.mark.slow
@@ -89,5 +100,7 @@ def test_simulation_detects_a_breaking_exclude() -> None:
     if _ml_stack_missing():
         pytest.skip("torch or transformers not installed")
     result = _run_simulation(spec_excludes() + ["torch.cuda"])
-    assert result.returncode != 0
-    assert "torch.cuda" in result.stderr
+    assert result.returncode != 0, "an exclude of torch.cuda should break the import but the run passed"
+    assert "No module named 'torch.cuda'" in result.stderr, (
+        "expected the exact torch.cuda import error; stderr tail:\n" + _stderr_tail(result)
+    )
