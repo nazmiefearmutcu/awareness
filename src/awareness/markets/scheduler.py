@@ -94,6 +94,9 @@ class MarketsRunner:
         self._sleep = sleep
         self._dependency_wait_s = dependency_wait_s
         self._first_done: dict[str, asyncio.Event] = {}
+        # Collectors that succeeded in this process, and dependents that started before a dependency succeeded.
+        self._succeeded: set[str] = set()
+        self._rerun_after: dict[str, set[str]] = {}
         self._timeout_s = timeout_s or (
             lambda c: float(getattr(c, "timeout_s", None) or max(90, min(1200, c.interval_s)))
         )
@@ -260,7 +263,33 @@ class MarketsRunner:
 
         Why: on a fresh install a collector that reads another collector's output would run against an empty
         cache and record a success. Bounded by ``dependency_wait_s``, and a manual trigger ends the wait.
+        Whatever the outcome, a dependency that has not succeeded gets this collector queued for a re-run.
         """
+        try:
+            await self._wait_for_dependencies(name)
+        finally:
+            self._note_unmet_dependencies(name)
+
+    def _note_unmet_dependencies(self, name: str) -> None:
+        """Remember dependents that started their first run without a successful dependency.
+
+        Why: a dependency's failed first attempt still releases its dependents, which then read an empty cache.
+        When the dependency later succeeds, those dependents are run again (see ``_rerun_dependents``).
+        """
+        for dep in getattr(self.collectors[name], "after", ()):
+            if dep == name or dep not in self.collectors:
+                continue
+            if dep in self._succeeded or self._is_current(dep):
+                continue
+            self._rerun_after.setdefault(dep, set()).add(name)
+
+    def _rerun_dependents(self, name: str) -> None:
+        """Queue a re-run of every dependent that ran before ``name`` had succeeded."""
+        for dependent in sorted(self._rerun_after.pop(name, set())):
+            log.info("collector %s succeeded; re-running %s, which ran without it", name, dependent)
+            self.trigger(dependent)
+
+    async def _wait_for_dependencies(self, name: str) -> None:
         collector = self.collectors[name]
         state = self.state[name]
         pending = sorted(
@@ -301,7 +330,8 @@ class MarketsRunner:
                 log.exception("could not read stored health for %s; running now", name)
                 state.next_run_at = self._now()
             if state.next_run_at > self._now():
-                self._first_done[name].set()  # stored data is still fresh: nothing to wait for
+                self._succeeded.add(name)  # stored data is still fresh: nothing to wait for
+                self._first_done[name].set()
             if stagger:
                 await self._sleep(stagger)
             await self._await_dependencies(name)
@@ -315,6 +345,9 @@ class MarketsRunner:
                     raise
                 except Exception:
                     failed = True
+                if not failed:
+                    self._succeeded.add(name)
+                    self._rerun_dependents(name)
                 self._first_done[name].set()
                 state.next_run_at = self._now() + timedelta(seconds=self._next_delay(collector, failed))
         finally:

@@ -441,6 +441,9 @@ class FeedCollector:
     """
 
     name = "news.feeds"
+    # Items ingested before the SEC ticker list loads would miss the SEC-only ticker links; the dependency
+    # order means this waits only for the download itself.
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = 60
     timeout_s = 900
     lock_group: str | None = None

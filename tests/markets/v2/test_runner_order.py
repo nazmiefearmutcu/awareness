@@ -16,7 +16,7 @@ from awareness.markets.calendar.sec_ipo import SecIpoCollector
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.config import MarketsSettings
 from awareness.markets.health import HealthTracker
-from awareness.markets.news.feeds import GoogleNewsCollector
+from awareness.markets.news.feeds import FeedCollector, GoogleNewsCollector
 from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS
 from awareness.markets.ref.sec_tickers import SecTickersCollector
 from awareness.markets.scheduler import MarketsRunner
@@ -311,5 +311,86 @@ def test_dependency_cycle_is_rejected(markets_settings: MarketsSettings, store: 
 
 def test_production_collectors_declare_the_sec_ticker_dependency() -> None:
     assert SecTickersCollector.name == "ref.sec_tickers" == SEC_TICKERS
-    for cls in (SecEarningsCollector, SecFilingsCollector, SecIpoCollector, GoogleNewsCollector, InsiderForm4Collector):
+    for cls in (
+        SecEarningsCollector, SecFilingsCollector, SecIpoCollector, GoogleNewsCollector, InsiderForm4Collector,
+        FeedCollector,
+    ):
         assert SEC_TICKERS in cls.after, cls.__name__
+
+
+@dataclass
+class FlakyCollector(FakeCollector):
+    """Fails its first ``fail_first`` runs, then succeeds."""
+
+    fail_first: int = 1
+    calls: int = 0
+
+    async def run(self, ctx: CollectorContext) -> CollectorResult:
+        self.calls += 1
+        self.fail = self.calls <= self.fail_first
+        return await super().run(ctx)
+
+
+def test_dependent_reruns_after_dependency_succeeds_on_retry(
+    markets_settings: MarketsSettings, store: MarketsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FlakyCollector("z.ref", order, fail_first=1)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        monkeypatch.setattr(runner, "_next_delay", lambda collector, failed: 0.01)  # retry without a 60 s wait
+        await runner.start()
+        try:
+            await _until(lambda: _starts(order).count("a.dep") == 2)
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
+    assert _starts(order).count("a.dep") == 2
+    assert ref.calls == 2
+
+
+def test_dependent_does_not_rerun_when_dependency_succeeds_first_time(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FakeCollector("z.ref", order)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        await runner.start()
+        try:
+            await _until(lambda: "a.dep:start" in order)
+            await asyncio.sleep(0.05)
+            assert runner._rerun_after == {}
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
+    assert _starts(order).count("a.dep") == 1
+
+
+def test_current_dependency_from_stored_health_does_not_rerun_dependent(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    HealthTracker(store).ok("z.ref", 1, 3600)  # healthy row written by a previous process
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FakeCollector("z.ref", order)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        await runner.start()
+        try:
+            await _until(lambda: "a.dep:start" in order)
+            await asyncio.sleep(0.05)
+            assert runner._rerun_after == {}
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
+    assert _starts(order).count("a.dep") == 1
+    assert "z.ref:start" not in order
