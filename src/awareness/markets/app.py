@@ -31,6 +31,18 @@ from awareness.markets.store import MarketsStore
 log = logging.getLogger("awareness.markets.app")
 
 
+def _log_start_failure(task: asyncio.Task[None]) -> None:
+    """Log a runner start that raised: the API keeps answering, so nothing else would show it.
+
+    Why: the start runs as a background task, so its exception is otherwise only seen on shutdown.
+    """
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        log.error("markets runner failed to start", exc_info=exc)
+
+
 class MarketsService:
     """Owns store, registry, fetcher, pipeline and runner for one process."""
 
@@ -244,6 +256,7 @@ def create_app(
         starter: asyncio.Task[None] | None = None
         if run:
             starter = asyncio.create_task(svc.start_runner())  # API answers while models load
+            starter.add_done_callback(_log_start_failure)
         try:
             yield
         finally:

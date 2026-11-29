@@ -19,7 +19,7 @@ from awareness.markets.health import HealthTracker
 from awareness.markets.news.feeds import FeedCollector, GoogleNewsCollector
 from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS
 from awareness.markets.ref.sec_tickers import SecTickersCollector
-from awareness.markets.scheduler import MarketsRunner
+from awareness.markets.scheduler import MarketsRunner, default_collectors
 from awareness.markets.sentiment.insider import InsiderForm4Collector
 from awareness.markets.store import MarketsStore
 
@@ -340,7 +340,13 @@ def test_dependent_reruns_after_dependency_succeeds_on_retry(
 
     async def go() -> None:
         runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
-        monkeypatch.setattr(runner, "_next_delay", lambda collector, failed: 0.01)  # retry without a 60 s wait
+        original_delay = runner._next_delay
+
+        def fast_retry(collector: Any, failed: bool) -> float:
+            # Only z.ref's retry is shortened; a.dep must come back through the rerun, not through its interval.
+            return 0.01 if collector.name == "z.ref" and failed else original_delay(collector, failed)
+
+        monkeypatch.setattr(runner, "_next_delay", fast_retry)
         await runner.start()
         try:
             await _until(lambda: _starts(order).count("a.dep") == 2)
@@ -394,3 +400,8 @@ def test_current_dependency_from_stored_health_does_not_rerun_dependent(
     asyncio.run(go())
     assert _starts(order).count("a.dep") == 1
     assert "z.ref:start" not in order
+
+
+def test_default_collectors_construct_a_runner(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    # A cycle or duplicate name among production collectors would only surface here, at service start.
+    MarketsRunner(_ctx(markets_settings, store), default_collectors(markets_settings), maintenance=False)
