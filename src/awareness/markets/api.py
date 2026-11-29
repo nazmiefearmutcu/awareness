@@ -103,6 +103,7 @@ class MarketsAPI:
         get_registry: Callable[[], PublisherRegistry],
         get_runner: Callable[[], Any] | None = None,
         get_fetcher: Callable[[], Fetcher | None] | None = None,
+        get_nlp_status: Callable[[], dict[str, Any] | None] | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self.settings = settings
@@ -110,6 +111,7 @@ class MarketsAPI:
         self.get_registry = get_registry
         self.get_runner = get_runner or (lambda: None)
         self.get_fetcher = get_fetcher or (lambda: None)
+        self.get_nlp_status = get_nlp_status or (lambda: None)
         self.now = now or (lambda: datetime.now(UTC))
 
     def _active(self, names: Sequence[str]) -> list[str]:
@@ -752,6 +754,7 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             "counts": store.counts(),
             "runner": runner.status() if runner is not None else {"running": False, "collectors": []},
             "watchlist": store.get_watchlist(),
+            "nlp": api.get_nlp_status(),
         }
         return api.envelope(data, count=None)
 

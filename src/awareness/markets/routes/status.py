@@ -101,7 +101,11 @@ def register(router: Any, api: Any) -> None:
         now = api.now()
         rows = dataset_status(store, api, now)
         notes = [f"{r['dataset']}: {r['status']}" for r in rows if r["status"] in ("stale", "down", "empty")]
-        return api.envelope(rows, notes=notes, cooling_hosts=cooling_hosts(store, now))
+        # getattr: API objects built without the NLP hook (and some test doubles) must not crash /status.
+        nlp = getattr(api, "get_nlp_status", lambda: None)()
+        if nlp and nlp.get("degraded"):
+            notes.extend(f"nlp: {reason['message']}" for reason in nlp["reasons"])
+        return api.envelope(rows, notes=notes, cooling_hosts=cooling_hosts(store, now), nlp=nlp)
 
 
 __all__ = ["DATASETS", "dataset_status", "register", "verdict"]

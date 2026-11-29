@@ -66,6 +66,23 @@ class LearnedModels:
     def model_tag(self) -> str:
         return f"aw-learned:{self.embed_model.rsplit('/', 1)[-1]}:v1"
 
+    @property
+    def status(self) -> dict[str, Any]:
+        """Load state for /health and /status. Never calls :meth:`load`: a status read must not
+        download the embedder, so ``not_loaded`` is reported as-is until something else loads it."""
+        if not self._loaded:
+            state = "not_loaded"
+        elif self.error is None and self.embedder is not None and self.relevance_head is not None:
+            state = "ready"
+        else:
+            state = "unavailable"
+        return {
+            "state": state,
+            "model": self.model_tag,
+            "embed_model": self.embed_model,
+            "error": self.error,
+        }
+
     def load(self) -> None:
         if self._loaded:
             return

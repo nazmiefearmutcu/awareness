@@ -12,7 +12,7 @@ What is bundled:
 What is NOT bundled: Hugging Face model weights (FinBERT, the embedder). They are
 downloaded on first run into ``HF_HOME`` (the showme client points it at the
 per-user data folder); until then the service runs its rule-based fallbacks and
-reports that in /v1/markets/health.
+reports it as `nlp` in /v1/markets/health and `meta.nlp` in /v1/markets/status.
 """
 
 from pathlib import Path

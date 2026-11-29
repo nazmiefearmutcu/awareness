@@ -150,3 +150,27 @@ client and stay paused; StockTwits sits behind a Cloudflare challenge and is not
 so overlapping rows merge. KAP dividend/bonus events come from disclosure detail pages; stored disclosures never read
 are swept within the per-run detail budget. `GET /quality/gate?hours=24` reports what the news gate did (counts by
 label, reason keys of held-back and rejected items).
+
+### NLP backends (`nlp`)
+
+`GET /v1/markets/health` returns the block in `data.nlp`; `GET /v1/markets/status` returns it in `meta.nlp`; `/healthz`
+returns `nlp_degraded`. The block says which backends are actually running, so a silent fallback is visible:
+
+```json
+{
+  "pipeline": "ready | building | unavailable | off",
+  "pipeline_error": "string | null",
+  "sentiment": {"requested": "auto | finbert | lexicon", "active": "finbert:ProsusAI/finbert | lexicon:aw-fin-1 | null",
+                "fallback": false, "fallback_reason": "string | null"},
+  "learned": {"state": "disabled | not_loaded | ready | unavailable", "model": "aw-learned:multilingual-e5-small:v1 | null",
+              "embed_model": "intfloat/multilingual-e5-small | null", "error": "string | null"},
+  "degraded": false,
+  "reasons": [{"code": "pipeline_unavailable | sentiment_fallback | learned_unavailable", "message": "string"}]
+}
+```
+
+`degraded` is true exactly when `reasons` is non-empty; each reason is one of `pipeline_unavailable` (the news
+pipeline failed to build), `sentiment_fallback` (FinBERT is not active, so sentiment is lexicon-based) and
+`learned_unavailable` (the embedder or relevance head did not load). `building`, `off`, `not_loaded` and `disabled`
+are not degraded: a first run that is still downloading models is not broken. `/status` also adds one note per
+reason to `meta.notes`. Reading the block never loads the embedder.

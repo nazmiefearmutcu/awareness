@@ -289,6 +289,8 @@ class SentimentScorer:
         self._finbert: _FinBertRuntime | None = None
         self._inference_failures = 0
         self._warned_inference = False
+        # Why FinBERT is not active, for /v1/markets/health; None when it never fell back.
+        self.fallback_reason: str | None = None
         if backend != "lexicon":
             try:
                 tokenizer, model = _get_finbert_model(model_name)
@@ -298,6 +300,7 @@ class SentimentScorer:
             except (ImportError, OSError, RuntimeError) as exc:
                 if backend == "finbert":
                     raise RuntimeError(f"FinBERT backend unavailable: {exc}") from exc
+                self.fallback_reason = f"{type(exc).__name__}: {exc}"
                 log.warning("FinBERT unavailable (%s); using lexicon backend %s", exc, LEXICON_MODEL)
 
     @property
@@ -406,6 +409,9 @@ class SentimentScorer:
                     self._inference_failures,
                 )
                 self._finbert = None
+                self.fallback_reason = (
+                    f"FinBERT inference failed {self._inference_failures} times in a row: {type(exc).__name__}: {exc}"
+                )
             return [self._lexicon.score(t) for t in texts]
         self._inference_failures = 0
         return [self._lexicon_veto(t, s) for t, s in zip(texts, scored, strict=True)]

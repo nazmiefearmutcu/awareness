@@ -40,6 +40,7 @@ class MarketsService:
         self.fetcher = Fetcher(settings, self.store)
         self.pipeline: Any = None
         self.pipeline_error: str | None = None
+        self._pipeline_started = False  # set when start_runner() begins; tells "building" from "off"
         self._collectors = collectors
         self.runner: MarketsRunner | None = None
         self._recluster_task: asyncio.Task[None] | None = None
@@ -91,7 +92,64 @@ class MarketsService:
         except Exception as exc:  # maintenance only
             log.warning("health pruning failed: %s", exc)
 
+    def nlp_status(self) -> dict[str, Any]:
+        """Which NLP backends are actually running, for /health, /status and /healthz.
+
+        Never triggers a model load (a status read must not download the embedder). Pipeline attributes
+        are read with getattr because tests substitute fake pipelines.
+        """
+        pipeline = self.pipeline
+        if pipeline is not None:
+            pipeline_state = "ready"
+        elif self.pipeline_error is not None:
+            pipeline_state = "unavailable"
+        elif self._pipeline_started:
+            pipeline_state = "building"
+        else:
+            pipeline_state = "off"
+
+        requested = self.settings.sentiment_backend
+        scorer = getattr(pipeline, "scorer", None)
+        active = scorer.model if scorer is not None else None
+        fallback = requested != "lexicon" and active is not None and active.startswith("lexicon:")
+        fallback_reason = getattr(scorer, "fallback_reason", None) if fallback else None
+
+        learned_models = getattr(pipeline, "learned", None)
+        embed_model = self.settings.embed_model if self.settings.ml_enabled else None
+        if pipeline is None:
+            learned: dict[str, Any] = {"state": "not_loaded", "model": None, "embed_model": embed_model, "error": None}
+        elif learned_models is None:
+            learned = {"state": "disabled", "model": None, "embed_model": embed_model, "error": None}
+        else:
+            learned = dict(learned_models.status)
+
+        reasons: list[dict[str, str]] = []
+        if pipeline_state == "unavailable":
+            reasons.append({"code": "pipeline_unavailable", "message": f"news pipeline unavailable: {self.pipeline_error}"})
+        if fallback:
+            reasons.append({
+                "code": "sentiment_fallback",
+                "message": f"sentiment from lexicon fallback: FinBERT not loaded ({fallback_reason or 'reason not recorded'})",
+            })
+        if learned["state"] == "unavailable":
+            reasons.append({"code": "learned_unavailable", "message": f"learned relevance models unavailable: {learned['error']}"})
+
+        return {
+            "pipeline": pipeline_state,
+            "pipeline_error": self.pipeline_error,
+            "sentiment": {
+                "requested": requested,
+                "active": active if pipeline is not None else None,
+                "fallback": fallback,
+                "fallback_reason": fallback_reason,
+            },
+            "learned": learned,
+            "degraded": bool(reasons),
+            "reasons": reasons,
+        }
+
     async def start_runner(self) -> None:
+        self._pipeline_started = True
         await asyncio.to_thread(self.prune_stale_health)
         self._warm_task = asyncio.create_task(self._warm_sessions())
         if self.pipeline is None and self.pipeline_error is None:
@@ -204,6 +262,7 @@ def create_app(
         get_registry=lambda: service().registry,
         get_runner=lambda: service().runner,
         get_fetcher=lambda: service().fetcher,
+        get_nlp_status=lambda: service().nlp_status(),
     )
     app.include_router(create_markets_router(api))
 
@@ -217,6 +276,7 @@ def create_app(
             "runner": bool(svc.runner and svc.runner.running),
             "pipeline": svc.pipeline is not None,
             "pipeline_error": svc.pipeline_error,
+            "nlp_degraded": svc.nlp_status()["degraded"],
         }
 
     return app
