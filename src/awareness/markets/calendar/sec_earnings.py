@@ -28,6 +28,7 @@ from awareness.markets.calendar.sec_submissions import decode_items
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError
 from awareness.markets.models import CorpEvent, ProviderRef
+from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS_COLLECTOR
 from awareness.markets.ref.sec_tickers import SecIssuer, load_issuers, ticker_to_issuer
 
 log = logging.getLogger(__name__)
@@ -385,6 +386,7 @@ def _next_batch(store: Any, universe: list[str]) -> list[str]:
 
 class SecEarningsCollector:
     name = "corp.sec_earnings"
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = 3 * 3600
     lock_group = "corp"
 

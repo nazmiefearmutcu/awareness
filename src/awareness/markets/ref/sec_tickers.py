@@ -17,6 +17,8 @@ from awareness.markets.collectors.base import CollectorContext, CollectorResult
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 CACHE_NAME = "company_tickers.json"
+# Collector name (health row and runner key). Other collectors reference it in their ``after`` tuple.
+COLLECTOR_NAME = "ref.sec_tickers"
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,7 @@ def ticker_to_issuer(issuers: list[SecIssuer]) -> dict[str, SecIssuer]:
 
 
 class SecTickersCollector:
-    name = "ref.sec_tickers"
+    name = COLLECTOR_NAME
     interval_s = 7 * 24 * 3600
     lock_group: str | None = None
 

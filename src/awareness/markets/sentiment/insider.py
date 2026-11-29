@@ -27,6 +27,7 @@ from typing import Any
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError
 from awareness.markets.models import CorpEvent, IndicatorPoint, ProviderRef, ensure_utc
+from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS_COLLECTOR
 from awareness.markets.ref.sec_tickers import SecIssuer, load_issuers, ticker_to_issuer
 
 log = logging.getLogger(__name__)
@@ -565,6 +566,7 @@ class InsiderForm4Collector:
     """Net open-market insider transactions from SEC Form 4 filings (keyless, honest SEC client)."""
 
     name = COLLECTOR_NAME
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = INTERVAL_S
     lock_group: str | None = None
 

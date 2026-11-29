@@ -8,6 +8,9 @@
   (capped at the collector interval and 30 minutes); one failing collector never
   affects the others.
 * A daily maintenance job prunes news older than ``news_retention_days``.
+* A collector may declare ``after`` (collector names): its first run waits until those have finished their
+  first run, so a collector that reads a file another collector writes (the SEC ticker list) does not run
+  against an empty cache on a fresh install. The wait is bounded by ``dependency_wait_s``.
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ from awareness.markets.health import HealthTracker
 log = logging.getLogger(__name__)
 
 MAX_BACKOFF_S = 1800
+# Longest a collector waits for the first runs of the collectors in its ``after``; then it runs anyway.
+DEPENDENCY_WAIT_S = 600
 
 
 @dataclass
@@ -43,6 +48,7 @@ class CollectorState:
     last_notes: list[str] = field(default_factory=list)
     failures: int = 0
     runs: int = 0
+    waiting_for: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         def iso(value: datetime | None) -> str | None:
@@ -61,6 +67,7 @@ class CollectorState:
             "last_notes": self.last_notes,
             "failures": self.failures,
             "runs": self.runs,
+            "waiting_for": list(self.waiting_for),
         }
 
 
@@ -74,6 +81,7 @@ class MarketsRunner:
         sleep: Callable[[float], Any] = asyncio.sleep,
         timeout_s: Callable[[Collector], float] | None = None,
         maintenance: bool = True,
+        dependency_wait_s: float = DEPENDENCY_WAIT_S,
     ) -> None:
         names = [c.name for c in collectors]
         if len(names) != len(set(names)):
@@ -83,6 +91,8 @@ class MarketsRunner:
         self.health = HealthTracker(ctx.store, now=now)
         self._now = now or (lambda: datetime.now(UTC))
         self._sleep = sleep
+        self._dependency_wait_s = dependency_wait_s
+        self._first_done: dict[str, asyncio.Event] = {}
         self._timeout_s = timeout_s or (
             lambda c: float(getattr(c, "timeout_s", None) or max(90, min(1200, c.interval_s)))
         )
@@ -106,8 +116,11 @@ class MarketsRunner:
         if self.running:
             return
         self.started_at = self._now()
-        for index, name in enumerate(sorted(self.collectors)):
+        # Create every event before any loop task runs, so a dependency is never missing from the map.
+        for name in self.collectors:
             self._wakeups[name] = asyncio.Event()
+            self._first_done[name] = asyncio.Event()
+        for index, name in enumerate(sorted(self.collectors)):
             self._tasks.append(asyncio.create_task(self._loop(name, stagger=index * 1.5), name=f"markets:{name}"))
         if self._maintenance:
             self._tasks.append(asyncio.create_task(self._maintenance_loop(), name="markets:maintenance"))
@@ -205,12 +218,49 @@ class MarketsRunner:
             except TimeoutError:
                 continue
 
+    async def _await_dependencies(self, name: str) -> None:
+        """Hold a collector's first run until the collectors in its ``after`` have finished theirs.
+
+        Why: on a fresh install a collector that reads another collector's output would run against an empty
+        cache and record a success. Bounded by ``dependency_wait_s``, and a manual trigger ends the wait.
+        """
+        collector = self.collectors[name]
+        state = self.state[name]
+        pending = sorted(
+            dep for dep in getattr(collector, "after", ())
+            if dep != name and dep in self._first_done and not self._first_done[dep].is_set()
+        )
+        if not pending:
+            return
+        state.waiting_for = pending
+        deps_done = asyncio.ensure_future(asyncio.gather(*(self._first_done[dep].wait() for dep in pending)))
+        woken = asyncio.ensure_future(self._wakeups[name].wait())
+        try:
+            done, _ = await asyncio.wait(
+                {deps_done, woken}, timeout=self._dependency_wait_s, return_when=asyncio.FIRST_COMPLETED
+            )
+            if not done:
+                log.warning(
+                    "collector %s runs before its dependencies finished: %s (waited %d s)",
+                    name, ", ".join(pending), int(self._dependency_wait_s),
+                )
+        finally:
+            for task in (deps_done, woken):
+                task.cancel()
+            for task in (deps_done, woken):
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            state.waiting_for = []
+
     async def _loop(self, name: str, *, stagger: float) -> None:
         collector = self.collectors[name]
         state = self.state[name]
         state.next_run_at = self._initial_due(collector)
+        if state.next_run_at > self._now():
+            self._first_done[name].set()  # stored data is still fresh: nothing to wait for
         if stagger:
             await self._sleep(stagger)
+        await self._await_dependencies(name)
         while True:
             assert state.next_run_at is not None
             await self._wait_until(name, state.next_run_at)
@@ -221,6 +271,7 @@ class MarketsRunner:
                 raise
             except Exception:
                 failed = True
+            self._first_done[name].set()
             state.next_run_at = self._now() + timedelta(seconds=self._next_delay(collector, failed))
 
     async def _maintenance_loop(self) -> None:

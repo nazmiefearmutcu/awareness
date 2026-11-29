@@ -22,6 +22,7 @@ import feedparser
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError
 from awareness.markets.models import CorpEvent, ProviderRef, stable_id
+from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS_COLLECTOR
 from awareness.markets.ref.sec_tickers import SecIssuer, cik_to_issuer, load_issuers
 
 log = logging.getLogger(__name__)
@@ -264,6 +265,7 @@ class SecFilingsCollector:
     """Latest EDGAR filings for the forms in :data:`FORMS`, resolved to tickers."""
 
     name = "corp.sec_filings"
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = 300
     lock_group: str | None = "corp"
 

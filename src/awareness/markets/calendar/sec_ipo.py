@@ -41,6 +41,7 @@ from awareness.markets.calendar.corporate import corp_event_id
 from awareness.markets.collectors.base import CollectorContext, CollectorResult
 from awareness.markets.http import FetchError, HostCoolingDown
 from awareness.markets.models import CorpEvent, ProviderRef
+from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS_COLLECTOR
 from awareness.markets.ref.sec_tickers import SecIssuer, cik_to_issuer, load_issuers
 from awareness.markets.store import MarketsStore
 
@@ -541,6 +542,7 @@ class SecIpoCollector:
     """SEC daily-index IPO pipeline: filed -> priced / withdrawn / closed, one event per deal."""
 
     name = COLLECTOR_NAME
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = INTERVAL_S
     lock_group: str | None = "corp"
 

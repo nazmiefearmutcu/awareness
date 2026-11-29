@@ -29,6 +29,7 @@ from awareness.markets.collectors.base import CollectorContext, CollectorResult,
 from awareness.markets.health import HealthTracker
 from awareness.markets.http import FetchError
 from awareness.markets.models import FeedSpec, NewsItem, Publisher, RawNewsItem, ensure_utc
+from awareness.markets.ref.sec_tickers import COLLECTOR_NAME as SEC_TICKERS_COLLECTOR
 from awareness.markets.ref.sec_tickers import load_issuers, ticker_to_issuer
 from awareness.markets.sources.registry import PublisherRegistry, registered_domain
 
@@ -530,6 +531,7 @@ class GoogleNewsCollector:
     """Google News search per watchlist symbol; only allowlisted origins of tier <= 3 are kept."""
 
     name = "news.gnews"
+    after: tuple[str, ...] = (SEC_TICKERS_COLLECTOR,)
     interval_s = 900
     timeout_s = 900
     lock_group: str | None = None

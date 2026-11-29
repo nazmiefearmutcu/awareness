@@ -56,7 +56,11 @@ class CollectorResult:
 
 @runtime_checkable
 class Collector(Protocol):
-    """``name`` is the provider id used for health rows (e.g. ``econ.nasdaq``)."""
+    """``name`` is the provider id used for health rows (e.g. ``econ.nasdaq``).
+
+    Optional: a class attribute ``after: tuple[str, ...]`` names collectors whose first run must finish
+    before this one's first run (the runner reads it with ``getattr``; it is not required here).
+    """
 
     name: str
     interval_s: int
