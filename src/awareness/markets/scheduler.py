@@ -88,6 +88,7 @@ class MarketsRunner:
             raise ValueError(f"duplicate collector names: {names}")
         self.ctx = ctx
         self.collectors = {c.name: c for c in collectors}
+        self._check_dependency_cycles()
         self.health = HealthTracker(ctx.store, now=now)
         self._now = now or (lambda: datetime.now(UTC))
         self._sleep = sleep
@@ -120,7 +121,11 @@ class MarketsRunner:
         for name in self.collectors:
             self._wakeups[name] = asyncio.Event()
             self._first_done[name] = asyncio.Event()
-        for index, name in enumerate(sorted(self.collectors)):
+        # Dependencies start first, so a dependent waits only for the download itself, not for the
+        # alphabetical stagger ahead of it.
+        needed = {dep for c in self.collectors.values() for dep in getattr(c, "after", ()) if dep in self.collectors}
+        ordered = sorted(n for n in self.collectors if n in needed) + sorted(n for n in self.collectors if n not in needed)
+        for index, name in enumerate(ordered):
             self._tasks.append(asyncio.create_task(self._loop(name, stagger=index * 1.5), name=f"markets:{name}"))
         if self._maintenance:
             self._tasks.append(asyncio.create_task(self._maintenance_loop(), name="markets:maintenance"))
@@ -218,6 +223,38 @@ class MarketsRunner:
             except TimeoutError:
                 continue
 
+    def _check_dependency_cycles(self) -> None:
+        """Reject a cycle among registered ``after`` edges: no order could satisfy it (a wait would only time out)."""
+        graph = {
+            name: [dep for dep in getattr(c, "after", ()) if dep in self.collectors and dep != name]
+            for name, c in self.collectors.items()
+        }
+        done: set[str] = set()
+        path: list[str] = []
+
+        def visit(node: str) -> None:
+            path.append(node)
+            for dep in graph[node]:
+                if dep in path:
+                    cycle = path[path.index(dep):] + [dep]
+                    raise ValueError("collector dependency cycle: " + " -> ".join(cycle))
+                if dep not in done:
+                    visit(dep)
+            path.pop()
+            done.add(node)
+
+        for name in sorted(graph):
+            if name not in done:
+                visit(name)
+
+    def _is_current(self, name: str) -> bool:
+        """True when a collector's stored data is still fresh; a failing health read counts as not current."""
+        try:
+            return self._initial_due(self.collectors[name]) > self._now()
+        except Exception:
+            log.exception("could not read stored health for %s", name)
+            return False
+
     async def _await_dependencies(self, name: str) -> None:
         """Hold a collector's first run until the collectors in its ``after`` have finished theirs.
 
@@ -229,6 +266,7 @@ class MarketsRunner:
         pending = sorted(
             dep for dep in getattr(collector, "after", ())
             if dep != name and dep in self._first_done and not self._first_done[dep].is_set()
+            and not self._is_current(dep)
         )
         if not pending:
             return
@@ -255,24 +293,33 @@ class MarketsRunner:
     async def _loop(self, name: str, *, stagger: float) -> None:
         collector = self.collectors[name]
         state = self.state[name]
-        state.next_run_at = self._initial_due(collector)
-        if state.next_run_at > self._now():
-            self._first_done[name].set()  # stored data is still fresh: nothing to wait for
-        if stagger:
-            await self._sleep(stagger)
-        await self._await_dependencies(name)
-        while True:
-            assert state.next_run_at is not None
-            await self._wait_until(name, state.next_run_at)
-            failed = False
+        try:
             try:
-                await self.run_once(name)
-            except asyncio.CancelledError:
-                raise
+                state.next_run_at = self._initial_due(collector)
             except Exception:
-                failed = True
+                # A stored-health read that fails must not kill the loop: run now instead.
+                log.exception("could not read stored health for %s; running now", name)
+                state.next_run_at = self._now()
+            if state.next_run_at > self._now():
+                self._first_done[name].set()  # stored data is still fresh: nothing to wait for
+            if stagger:
+                await self._sleep(stagger)
+            await self._await_dependencies(name)
+            while True:
+                assert state.next_run_at is not None
+                await self._wait_until(name, state.next_run_at)
+                failed = False
+                try:
+                    await self.run_once(name)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    failed = True
+                self._first_done[name].set()
+                state.next_run_at = self._now() + timedelta(seconds=self._next_delay(collector, failed))
+        finally:
+            # Dependents must never wait on a loop that is gone; they are being cancelled too on shutdown.
             self._first_done[name].set()
-            state.next_run_at = self._now() + timedelta(seconds=self._next_delay(collector, failed))
 
     async def _maintenance_loop(self) -> None:
         await self._sleep(120)

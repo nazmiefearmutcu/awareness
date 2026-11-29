@@ -26,6 +26,8 @@ from awareness.markets.store import MarketsStore
 
 @dataclass
 class FakeCollector:
+    """Records ``<name>:start`` and ``<name>:end`` so tests can prove what finished before what."""
+
     name: str
     order: list[str]
     after: tuple[str, ...] = ()
@@ -36,14 +38,21 @@ class FakeCollector:
     block: asyncio.Event | None = None
 
     async def run(self, ctx: CollectorContext) -> CollectorResult:
-        self.order.append(self.name)
-        if self.block is not None:
-            await self.block.wait()
-        if self.delay:
-            await asyncio.sleep(self.delay)
-        if self.fail:
-            raise RuntimeError("provider down")
-        return CollectorResult(items=1)
+        self.order.append(f"{self.name}:start")
+        try:
+            if self.block is not None:
+                await self.block.wait()
+            if self.delay:
+                await asyncio.sleep(self.delay)
+            if self.fail:
+                raise RuntimeError("provider down")
+            return CollectorResult(items=1)
+        finally:
+            self.order.append(f"{self.name}:end")
+
+
+def _starts(order: list[str]) -> list[str]:
+    return [entry.removesuffix(":start") for entry in order if entry.endswith(":start")]
 
 
 def _ctx(settings: MarketsSettings, store: MarketsStore) -> CollectorContext:
@@ -71,7 +80,7 @@ def _make_runner(ctx: CollectorContext, collectors: list[FakeCollector], **kwarg
     return MarketsRunner(ctx, collectors, maintenance=False, sleep=_no_sleep, **kwargs)  # type: ignore[arg-type]
 
 
-def test_dependency_runs_first_and_waiting_is_reported(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+def test_dependency_finishes_before_dependent_starts(markets_settings: MarketsSettings, store: MarketsStore) -> None:
     order: list[str] = []
     dep = FakeCollector("a.dep", order, after=("z.ref",))
     ref = FakeCollector("z.ref", order, delay=0.05)
@@ -80,15 +89,34 @@ def test_dependency_runs_first_and_waiting_is_reported(markets_settings: Markets
         runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
         await runner.start()
         try:
-            await _until(lambda: "z.ref" in order)
+            await _until(lambda: "z.ref:start" in order)
             assert _waiting(runner, "a.dep") == ["z.ref"]
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
             await _until(lambda: _waiting(runner, "a.dep") == [])
         finally:
             await runner.stop()
 
     asyncio.run(go())
-    assert order == ["z.ref", "a.dep"]
+    assert order.index("a.dep:start") > order.index("z.ref:end")
+
+
+def test_dependency_starts_first_in_the_stagger_order(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    other = FakeCollector("b.other", order)
+    ref = FakeCollector("z.ref", order)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, other, ref])
+        await runner.start()
+        try:
+            names = [t.get_name() for t in runner._tasks]
+            assert names[:1] == ["markets:z.ref"]
+            await _until(lambda: len(_starts(order)) == 3)
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
 
 
 def test_dependency_current_from_previous_process_is_not_waited_for(
@@ -104,12 +132,37 @@ def test_dependency_current_from_previous_process_is_not_waited_for(
         runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
         await runner.start()
         try:
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
         finally:
             await runner.stop()
 
     asyncio.run(go())
-    assert order == ["a.dep"]
+    assert _starts(order) == ["a.dep"]
+
+
+def test_fresh_dependency_is_never_reported_as_waited_for(
+    markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    HealthTracker(store).ok("z.ref", 1, 3600)
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FakeCollector("z.ref", order)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        await runner.start()
+        try:
+            samples = [_waiting(runner, "a.dep")]
+            await asyncio.sleep(0)
+            samples.append(_waiting(runner, "a.dep"))
+            assert ["z.ref"] not in samples
+            await _until(lambda: "a.dep:start" in order)
+            assert ["z.ref"] not in [_waiting(runner, "a.dep")]
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
+    assert _starts(order) == ["a.dep"]
 
 
 def test_dependency_failure_still_releases_dependent(markets_settings: MarketsSettings, store: MarketsStore) -> None:
@@ -121,14 +174,58 @@ def test_dependency_failure_still_releases_dependent(markets_settings: MarketsSe
         runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
         await runner.start()
         try:
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
         finally:
             await runner.stop()
 
     asyncio.run(go())
-    assert order == ["z.ref", "a.dep"]
+    assert _starts(order) == ["z.ref", "a.dep"]
     health = store.get_health("z.ref")
     assert health is not None and "provider down" in (health.last_error or "")
+
+
+def test_dead_dependency_does_not_stall_dependent(
+    markets_settings: MarketsSettings, store: MarketsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FakeCollector("z.ref", order)
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        original = runner._initial_due
+
+        def broken_for_ref(collector: Any) -> Any:
+            if collector.name == "z.ref":
+                raise RuntimeError("health read failed")
+            return original(collector)
+
+        monkeypatch.setattr(runner, "_initial_due", broken_for_ref)
+        await runner.start()
+        try:
+            await _until(lambda: "a.dep:start" in order)  # default 600 s wait would time out here
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
+    assert "z.ref:start" in order and "a.dep:start" in order
+
+
+def test_stop_while_waiting_leaves_no_helper_tasks(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("z.ref",))
+    ref = FakeCollector("z.ref", order, block=asyncio.Event())  # never finishes
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep, ref])
+        await runner.start()
+        await _until(lambda: _waiting(runner, "a.dep") == ["z.ref"])
+        await runner.stop()
+        await asyncio.sleep(0)
+        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
+        assert pending == []
+
+    asyncio.run(go())
 
 
 def test_dependency_wait_is_bounded(
@@ -142,13 +239,13 @@ def test_dependency_wait_is_bounded(
         runner = _make_runner(_ctx(markets_settings, store), [dep, ref], dependency_wait_s=0.1)
         await runner.start()
         try:
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
         finally:
             await runner.stop()
 
     with caplog.at_level(logging.WARNING, logger="awareness.markets.scheduler"):
         asyncio.run(go())
-    assert "a.dep" in order
+    assert "a.dep:start" in order
     assert any("z.ref" in record.getMessage() for record in caplog.records)
 
 
@@ -163,12 +260,28 @@ def test_trigger_ends_dependency_wait(markets_settings: MarketsSettings, store: 
         try:
             await _until(lambda: _waiting(runner, "a.dep") == ["z.ref"])
             assert runner.trigger("a.dep")
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
         finally:
             await runner.stop()
 
     asyncio.run(go())
-    assert order == ["z.ref", "a.dep"]
+    assert _starts(order) == ["z.ref", "a.dep"]
+
+
+def test_self_dependency_does_not_wait(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    order: list[str] = []
+    dep = FakeCollector("a.dep", order, after=("a.dep",))
+
+    async def go() -> None:
+        runner = _make_runner(_ctx(markets_settings, store), [dep])
+        await runner.start()
+        try:
+            await _until(lambda: "a.dep:start" in order)
+            assert _waiting(runner, "a.dep") == []
+        finally:
+            await runner.stop()
+
+    asyncio.run(go())
 
 
 def test_unregistered_dependency_does_not_wait(markets_settings: MarketsSettings, store: MarketsStore) -> None:
@@ -179,13 +292,21 @@ def test_unregistered_dependency_does_not_wait(markets_settings: MarketsSettings
         runner = _make_runner(_ctx(markets_settings, store), [dep])
         await runner.start()
         try:
-            await _until(lambda: "a.dep" in order)
+            await _until(lambda: "a.dep:start" in order)
             assert _waiting(runner, "a.dep") == []
         finally:
             await runner.stop()
 
     asyncio.run(go())
-    assert order == ["a.dep"]
+    assert _starts(order) == ["a.dep"]
+
+
+def test_dependency_cycle_is_rejected(markets_settings: MarketsSettings, store: MarketsStore) -> None:
+    order: list[str] = []
+    a = FakeCollector("a.dep", order, after=("b.dep",))
+    b = FakeCollector("b.dep", order, after=("a.dep",))
+    with pytest.raises(ValueError, match="cycle"):
+        _make_runner(_ctx(markets_settings, store), [a, b])
 
 
 def test_production_collectors_declare_the_sec_ticker_dependency() -> None:
