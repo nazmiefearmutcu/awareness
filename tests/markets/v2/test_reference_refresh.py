@@ -23,6 +23,7 @@ from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
 from awareness.markets.http import FetchError, FetchResult
 from awareness.markets.news.pipeline import NewsPipeline
+from awareness.markets.nlp import entities
 from awareness.markets.ref.sec_tickers import SEC_TICKERS_URL, SecIssuer, SecTickersCollector
 from awareness.markets.sources.registry import PublisherRegistry
 from awareness.markets.store import MarketsStore
@@ -300,8 +301,6 @@ def test_stamp_fallback_uses_stage_date_midnight_when_no_sec_source(markets_sett
 
 
 def test_real_build_wires_linker_factory_and_reload_swaps_linker(markets_settings, store, monkeypatch) -> None:
-    from awareness.markets.nlp import entities
-
     built: list[object] = []
 
     def fresh_linker(settings: Any) -> object:

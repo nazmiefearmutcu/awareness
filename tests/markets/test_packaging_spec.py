@@ -72,11 +72,13 @@ def _stderr_tail(result: subprocess.CompletedProcess[str], lines: int = 15) -> s
 
 
 def _run_simulation(excludes: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    # Fixed argv: this interpreter running the simulation script above; callers check the exit code.
+    return subprocess.run(  # noqa: S603
         [sys.executable, "-I", "-c", SCRIPT, json.dumps(excludes)],
         capture_output=True,
         text=True,
         timeout=300,
+        check=False,
     )
 
 
@@ -119,7 +121,7 @@ def test_excluded_modules_do_not_break_torch_and_transformers() -> None:
 def test_simulation_detects_a_breaking_exclude() -> None:
     if _ml_stack_missing():
         pytest.skip("torch or transformers not installed")
-    result = _run_simulation(spec_excludes() + ["torch.cuda"])
+    result = _run_simulation([*spec_excludes(), "torch.cuda"])
     assert result.returncode != 0, "an exclude of torch.cuda should break the import but the run passed"
     assert "No module named 'torch.cuda'" in result.stderr, (
         "expected the exact torch.cuda import error; stderr tail:\n" + _stderr_tail(result)

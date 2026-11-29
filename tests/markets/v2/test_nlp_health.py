@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from awareness.markets.app import MarketsService, create_app
+from awareness.markets.calendar import sessions
 from awareness.markets.config import MarketsSettings
 from awareness.markets.ml.heads import SoftmaxHead
 from awareness.markets.news.pipeline import NewsPipeline
@@ -275,8 +276,6 @@ def test_status_notes_carry_nlp_degradation(tmp_path: Path, monkeypatch: pytest.
 # ── fix round 1 ──────────────────────────────────────────────────────────
 
 def test_start_runner_moves_pipeline_state_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from awareness.markets.calendar import sessions
-
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(sessions, "warm_calendars", lambda mics=sessions.WARM_MICS: calls.append(tuple(mics)) or 0)
 

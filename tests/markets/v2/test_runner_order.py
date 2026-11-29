@@ -63,9 +63,9 @@ async def _no_sleep(seconds: float) -> None:
     await asyncio.sleep(0)
 
 
-async def _until(condition: Callable[[], bool], timeout: float = 2.0) -> None:
+async def _until(condition: Callable[[], bool], within_s: float = 2.0) -> None:
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
+    deadline = loop.time() + within_s
     while not condition():
         if loop.time() > deadline:
             raise AssertionError("condition not reached in time")

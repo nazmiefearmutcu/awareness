@@ -138,9 +138,10 @@ def runtime_top_level_names(src: Path, root: Path, extra: Iterable[str] = ()) ->
     """
     names = ",".join([*PROBE_MODULES, *extra])
     try:
-        proc = subprocess.run(
+        # Fixed argv: this interpreter running our own probe code; the exit code is checked below.
+        proc = subprocess.run(  # noqa: S603
             [sys.executable, "-I", "-c", PROBE_CODE, str(src), names],
-            cwd=root, capture_output=True, text=True, timeout=PROBE_TIMEOUT_S,
+            cwd=root, capture_output=True, text=True, timeout=PROBE_TIMEOUT_S, check=False,
         )
     except subprocess.TimeoutExpired as exc:
         raise ProbeError(f"runtime import probe timed out after {PROBE_TIMEOUT_S} s") from exc
@@ -162,10 +163,10 @@ def _read_ignore_file(path: Path) -> list[str]:
     if not path.is_file():
         return []
     patterns = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line:
-            patterns.append(line)
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        pattern = raw.split("#", 1)[0].strip()
+        if pattern:
+            patterns.append(pattern)
     return patterns
 
 

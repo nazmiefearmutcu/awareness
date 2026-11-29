@@ -239,7 +239,7 @@ class MarketsRunner:
             path.append(node)
             for dep in graph[node]:
                 if dep in path:
-                    cycle = path[path.index(dep):] + [dep]
+                    cycle = [*path[path.index(dep):], dep]
                     raise ValueError("collector dependency cycle: " + " -> ".join(cycle))
                 if dep not in done:
                     visit(dep)
