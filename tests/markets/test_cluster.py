@@ -300,6 +300,20 @@ def test_corroboration_counts_distinct_publishers_tier_le_3_min_one() -> None:
     assert StoryClusterer.corroboration([]) == 1
 
 
+def test_corroboration_counts_syndicated_and_verbatim_copies_once() -> None:
+    fool = make_news("https://fool.example/1", "Walmart and Costco Are Beating the S&P 500", publisher_id="motley_fool",
+                     tier=3)
+    globe = make_news("https://globe.example/2", "Walmart and Costco are beating the S&P 500", publisher_id="globe",
+                      tier=2).model_copy(update={"origin_publisher": "motley_fool"})
+    wire = make_news("https://aa.example/3", "Rekabet Kurumu 55 uzman yardımcısı alacak", publisher_id="anadolu", tier=2)
+    copy = make_news("https://sabah.example/4", "Rekabet Kurumu 55 uzman yardımcısı alacak", publisher_id="sabah", tier=3)
+    other = make_news("https://reuters.example/5", "Competition board to hire 55 assistant experts",
+                      publisher_id="reuters", tier=1)
+    assert StoryClusterer.corroboration([fool, globe]) == 1
+    assert StoryClusterer.corroboration([wire, copy]) == 1
+    assert StoryClusterer.corroboration([wire, copy, other]) == 2
+
+
 def test_new_story_id_is_stable() -> None:
     item = make_news("https://a.example/1", CNBC_TITLE)
     clusterer = StoryClusterer()

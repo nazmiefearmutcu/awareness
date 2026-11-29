@@ -254,6 +254,12 @@ def _is_promo(item: NewsItem) -> bool:
 
 
 
+def _verbatim_key(title: str) -> str:
+    """Headline folded for verbatim comparison: case, accents, punctuation and spacing ignored."""
+    folded = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode().casefold()
+    return " ".join(re.findall(r"[a-z0-9]+", folded))
+
+
 class StoryClusterer:
     """Assigns items to stories and builds story records from clustered items.
 
@@ -343,9 +349,22 @@ class StoryClusterer:
 
     @staticmethod
     def corroboration(items: list[NewsItem]) -> int:
-        """Distinct publishers of tier <= 3 in the group (at least 1)."""
-        publishers = {i.publisher_id for i in items if i.publisher_tier <= _MAX_CORROBORATION_TIER}
-        return max(1, len(publishers))
+        """Independent sources of tier <= 3 in the group (at least 1).
+
+        A syndicated copy counts as its origin (a Motley Fool piece on another site is still Motley Fool), and items
+        carrying the same headline word for word are one wire story republished, counted once.
+        """
+        sources: set[str] = set()
+        by_title: dict[str, str] = {}
+        for item in sorted(items, key=lambda i: (i.published_at, i.publisher_tier)):
+            if item.publisher_tier > _MAX_CORROBORATION_TIER:
+                continue
+            key = item.origin_publisher or item.publisher_id
+            title = _verbatim_key(item.title)
+            if title:
+                key = by_title.setdefault(title, key)
+            sources.add(key)
+        return max(1, len(sources))
 
     def build_story(self, items: list[NewsItem], *, story_id: str) -> Story:
         """Build a story from its items. The lead is the best tier, then quality, then earliest."""
