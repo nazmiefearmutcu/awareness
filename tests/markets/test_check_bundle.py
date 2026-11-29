@@ -1,12 +1,13 @@
 """packaging/check_bundle.py: runtime data in site-packages that the frozen bundle lacks.
 
-Runs against a fake site-packages and a fake dist under tmp_path, so no PyInstaller build is needed.
+Runs against a fake site-packages and a fake dist under tmp_path, with ``--packages`` so neither a
+PyInstaller build nor the runtime probe is needed. The candidate and filter helpers are tested directly.
 """
 
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType
 
 import pytest
@@ -30,9 +31,11 @@ def _write(path: Path, text: str = "") -> None:
 @pytest.fixture()
 def site(tmp_path: Path) -> Path:
     root = tmp_path / "site-packages"
-    _write(root / "alpha" / "__init__.py", "import gamma\n")  # gamma: imported, has no folder in the bundle
+    _write(root / "alpha" / "__init__.py")
     _write(root / "alpha" / "res" / "data.txt", "runtime data")  # runtime data: must be bundled
     _write(root / "alpha" / "x.h")  # build-time header: never reported
+    _write(root / "alpha" / "py.typed")  # PEP 561 marker: never reported
+    _write(root / "alpha" / "LICENSE.txt", "license")  # license file: never reported
     _write(root / "beta" / "__init__.py")
     _write(root / "beta" / "_native.pyd")  # native library: relocated by PyInstaller below
     _write(root / "gamma" / "__init__.py")
@@ -55,34 +58,87 @@ def test_reports_only_the_missing_runtime_files(
     site: Path, dist: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     check = _load_script()
-    rc = check.main([str(dist), "--site-packages", str(site)])
+    rc = check.main([str(dist), "--site-packages", str(site), "--packages", "alpha,beta,gamma"])
     out = capsys.readouterr().out.splitlines()
     assert rc == 1
     assert [line for line in out if line.startswith("alpha: ")] == ["alpha: res/data.txt"]
-    # gamma has no folder in the bundle, but alpha imports it, so its data is checked too.
     assert [line for line in out if line.startswith("gamma: ")] == ["gamma: res/g.txt"]
-    assert not any("x.h" in line or "dist-info" in line or "_native" in line for line in out)
+    assert not any("x.h" in line or "dist-info" in line or "_native" in line or "py.typed" in line
+                   or "LICENSE" in line for line in out)
     assert out[-1] == "bundle data check: 2 missing runtime files in 2 packages"
+
+
+def test_only_the_listed_packages_are_checked(
+    site: Path, dist: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    check = _load_script()
+    rc = check.main([str(dist), "--site-packages", str(site), "--packages", "alpha"])
+    out = capsys.readouterr().out.splitlines()
+    assert rc == 1
+    assert out == ["alpha: res/data.txt", "bundle data check: 1 missing runtime files in 1 packages"]
 
 
 def test_passes_once_the_files_are_bundled(site: Path, dist: Path, capsys: pytest.CaptureFixture[str]) -> None:
     check = _load_script()
     _write(dist / "_internal" / "alpha" / "res" / "data.txt", "runtime data")
     _write(dist / "_internal" / "gamma" / "res" / "g.txt", "runtime data")
-    rc = check.main([str(dist), "--site-packages", str(site)])
+    rc = check.main([str(dist), "--site-packages", str(site), "--packages", "alpha,beta,gamma"])
     assert rc == 0
     assert capsys.readouterr().out.strip() == "bundle data check: OK"
 
 
 def test_ignore_patterns_accept_known_gaps(site: Path, dist: Path, capsys: pytest.CaptureFixture[str]) -> None:
     check = _load_script()
-    rc = check.main([str(dist), "--site-packages", str(site), "--ignore", "alpha/res/*", "--ignore", "gamma/*"])
+    rc = check.main([
+        str(dist), "--site-packages", str(site), "--packages", "alpha,beta,gamma",
+        "--ignore", "alpha/res/*", "--ignore", "gamma/*",
+    ])
     assert rc == 0
     assert capsys.readouterr().out.strip() == "bundle data check: OK"
 
 
 def test_accepts_the_internal_folder_itself(site: Path, dist: Path, capsys: pytest.CaptureFixture[str]) -> None:
     check = _load_script()
-    rc = check.main([str(dist / "_internal"), "--site-packages", str(site)])
+    rc = check.main([str(dist / "_internal"), "--site-packages", str(site), "--packages", "alpha"])
     assert rc == 1
     assert "alpha: res/data.txt" in capsys.readouterr().out
+
+
+def test_candidates_are_bundled_and_imported() -> None:
+    check = _load_script()
+    assert check.candidate_packages({"tld", "mypy", "courlan"}, {"tld", "courlan", "numpy"}) == {"tld", "courlan"}
+    assert check.candidate_packages({"mypy"}, {"numpy"}) == set()
+
+
+def test_missing_pyinstaller_returns_2_with_a_message(
+    site: Path, dist: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    check = _load_script()
+
+    def _no_pyinstaller() -> None:
+        raise ImportError("No module named 'PyInstaller'")
+
+    monkeypatch.setattr(check, "_carchive_reader", _no_pyinstaller)
+    rc = check.main([str(dist), "--site-packages", str(site)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "PyInstaller is not importable" in err
+    assert "--packages" in err
+
+
+@pytest.mark.parametrize(
+    ("rel", "runtime"),
+    [
+        ("res/data.txt", True),
+        ("res/effective_tld_names.dat.txt", True),
+        ("py.typed", False),
+        ("LICENSE.txt", False),
+        ("licence.md", False),
+        ("NOTICE", False),
+        ("pkg/COPYING", False),
+        ("x.h", False),
+    ],
+)
+def test_runtime_file_filter(rel: str, runtime: bool) -> None:
+    check = _load_script()
+    assert check._is_runtime_file(PurePosixPath(rel)) is runtime

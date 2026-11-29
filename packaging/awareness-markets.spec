@@ -4,7 +4,7 @@
 Build (from the repository root, with the project virtualenv):
     .venv\\Scripts\\python.exe -m PyInstaller --noconfirm --clean packaging\\awareness-markets.spec
 Output: dist\\awareness-markets\\awareness-markets.exe (+ _internal\\).
-After every build run ``python packaging\\check_bundle.py dist\\awareness-markets``; it must report OK.
+After every build run ``.venv\\Scripts\\python.exe packaging\\check_bundle.py dist\\awareness-markets`` (the build venv, which has PyInstaller); it must report OK.
 
 What is bundled:
 * the whole ``src/awareness/markets/data`` tree (YAML rules, entity tables, model heads),

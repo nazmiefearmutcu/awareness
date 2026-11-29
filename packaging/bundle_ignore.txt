@@ -1,2 +1,29 @@
-# Known-irrelevant bundle leftovers for packaging/check_bundle.py: one 'pkg/glob' per line, '#' comments.
-# Empty: no entry has been verified yet. Every entry needs a one-line reason.
+# Known-irrelevant bundle leftovers for packaging/check_bundle.py: one 'pkg/glob' per line.
+# Each entry names the reason it was verified against the venv's site-packages sources (2026-11-29).
+
+# greenlet: Windows/ARM assembly and build sources; the compiled switch is already bundled.
+greenlet/platform/*
+# greenlet: its own test extension modules, imported only by greenlet's test suite.
+greenlet/tests/*
+# numpy: test-only extension modules (_umath_tests etc.), loaded only by numpy's own tests.
+numpy/_core/_*tests*.pyd
+# numpy: _simd test extension, referenced only by numpy/_core/tests.
+numpy/_core/_simd*.pyd
+# numpy: lapack_lite is only named in a comment; numpy.linalg uses _umath_linalg.
+numpy/linalg/lapack_lite*.pyd
+# numpy: f2py code generator; the service never imports numpy.f2py.
+numpy/f2py/*
+# numpy: pkg-config files and .ini for building extensions against numpy.
+numpy/_core/lib/*
+# numpy: changelog and example build files, not read at runtime.
+numpy/ma/API_CHANGES.txt
+numpy/random/_examples/*
+# torch: CMake configs for building C++ extensions; the service never compiles extensions.
+torch/share/cmake/*
+# torchgen: code-generation inputs, read only by torchgen's gen entry points, not by torch at runtime.
+torchgen/packaged/*
+# tqdm: shell completion and man page, installed only by the tqdm CLI's install option.
+tqdm/completion.sh
+tqdm/tqdm.1
+# urllib3: Emscripten/Pyodide browser backend, never imported on CPython for Windows.
+urllib3/contrib/emscripten/*
