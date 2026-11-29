@@ -1,0 +1,2 @@
+# Known-irrelevant bundle leftovers for packaging/check_bundle.py: one 'pkg/glob' per line, '#' comments.
+# Empty: no entry has been verified yet. Every entry needs a one-line reason.

@@ -56,6 +56,17 @@ def spec_excludes() -> list[str]:
     raise AssertionError(f"no Analysis(excludes=...) in {SPEC}")
 
 
+def spec_data_packages() -> list[str]:
+    """Return the package tuple of the first ``for pkg in (...)`` loop that calls ``collect_data_files``."""
+    tree = ast.parse(SPEC.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple)):
+            continue
+        if any(getattr(n.func, "id", None) == "collect_data_files" for n in ast.walk(node) if isinstance(n, ast.Call)):
+            return list(ast.literal_eval(node.iter))
+    raise AssertionError(f"no `for pkg in (...)` loop calling collect_data_files in {SPEC}")
+
+
 def _stderr_tail(result: subprocess.CompletedProcess[str], lines: int = 15) -> str:
     return "\n".join(result.stderr.strip().splitlines()[-lines:])
 
@@ -70,9 +81,18 @@ def _run_simulation(excludes: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _ml_stack_missing() -> bool:
-    # Assumes torch/transformers live in this interpreter's own site-packages: the child runs with
-    # -I, which ignores the user site, so a user-site-only install would be skipped here.
+    # Not a skip case for a user-site-only install: this parent process (no -I) sees the user site and
+    # reports the stack as present, while the child runs with -I, ignores the user site, and fails to
+    # import it, so the test FAILS rather than skipping.
     return importlib.util.find_spec("torch") is None or importlib.util.find_spec("transformers") is None
+
+
+def test_spec_bundles_data_files_of_tld_and_courlan() -> None:
+    # courlan reads tld's suffix list by path (tld/res/*.txt); without it the frozen app silently
+    # loses domain extraction and logs a failed public-suffix fetch on every run.
+    packages = spec_data_packages()
+    assert "courlan" in packages, f"collect_data_files package list was not parsed: {packages}"
+    assert "tld" in packages, "tld data files are not bundled; courlan's get_tld then fails in the frozen app"
 
 
 def test_spec_does_not_exclude_torch_cuda() -> None:

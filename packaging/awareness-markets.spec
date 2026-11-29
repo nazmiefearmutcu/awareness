@@ -4,6 +4,7 @@
 Build (from the repository root, with the project virtualenv):
     .venv\\Scripts\\python.exe -m PyInstaller --noconfirm --clean packaging\\awareness-markets.spec
 Output: dist\\awareness-markets\\awareness-markets.exe (+ _internal\\).
+After every build run ``python packaging\\check_bundle.py dist\\awareness-markets``; it must report OK.
 
 What is bundled:
 * the whole ``src/awareness/markets/data`` tree (YAML rules, entity tables, model heads),
@@ -31,7 +32,7 @@ for path in PKG.rglob("*"):
     if path.is_file() and path.suffix not in {".py", ".pyc"} and "__pycache__" not in path.parts and DATA not in path.parents:
         datas.append((str(path), str(path.parent.relative_to(SRC)).replace("\\", "/")))
 for pkg in ("transformers", "tokenizers", "certifi", "exchange_calendars", "tldextract", "trafilatura",
-            "justext", "courlan", "htmldate", "dateparser", "feedparser"):
+            "justext", "courlan", "htmldate", "dateparser", "feedparser", "tld"):
     try:
         datas += collect_data_files(pkg, include_py_files=False)
     except Exception:  # an optional package may be absent; the build must not fail for it

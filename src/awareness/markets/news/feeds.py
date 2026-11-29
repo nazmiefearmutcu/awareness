@@ -480,9 +480,6 @@ class FeedCollector:
         handled: set[str] = set()
         try:
             for finished in asyncio.as_completed(tasks):
-                if time.monotonic() - started > budget:
-                    budget_hit = True  # unprocessed feeds stay due and run next cycle
-                    break
                 polled = await finished
                 processed += 1
                 if polled.ok:
@@ -491,6 +488,11 @@ class FeedCollector:
                     failed += 1
                 handled.add(polled.feed.id)
                 _schedule_next(ctx, polled.feed, now, polled.failure_streak)
+                # Checked after a feed is handled and before as_completed yields the next one: breaking
+                # earlier takes a coroutine from as_completed and never awaits it (RuntimeWarning).
+                if processed < len(batch) and time.monotonic() - started > budget:
+                    budget_hit = True  # unprocessed feeds stay due and run next cycle
+                    break
         finally:
             for task in tasks:
                 task.cancel()
