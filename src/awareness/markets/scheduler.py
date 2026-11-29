@@ -253,6 +253,7 @@ V2_FACTORIES: list[tuple[str, str]] = [
     ("awareness.markets.calendar.econ_reconcile", "EconReconcileCollector"),
     # corporate calendar v2
     ("awareness.markets.calendar.zacks", "ZacksEarningsCollector"),
+    ("awareness.markets.calendar.zacks_actions", "ZacksCorporateActionsCollector"),
     ("awareness.markets.calendar.yahoo", "YahooCorporateCollector"),
     ("awareness.markets.calendar.sec_earnings", "SecEarningsCollector"),
     ("awareness.markets.calendar.keyed", "AlphaVantageCalendarCollector"),

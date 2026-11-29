@@ -795,6 +795,7 @@ class MarketsStore:
         types: Sequence[str] = (),
         symbols: Sequence[str] = (),
         limit: int = 5000,
+        newest_first: bool = False,
     ) -> list[CorpEvent]:
         sql = "SELECT doc FROM corp_events WHERE date >= ? AND date <= ?"
         params: list[Any] = [start.isoformat(), end.isoformat()]
@@ -804,7 +805,7 @@ class MarketsStore:
         if symbols:
             sql += f" AND symbol IN ({','.join('?' * len(symbols))})"
             params.extend(s.upper() for s in symbols)
-        sql += " ORDER BY date ASC, symbol ASC LIMIT ?"
+        sql += " ORDER BY date DESC, symbol ASC LIMIT ?" if newest_first else " ORDER BY date ASC, symbol ASC LIMIT ?"
         params.append(limit)
         return [CorpEvent.model_validate_json(r["doc"]) for r in self._conn().execute(sql, params)]
 

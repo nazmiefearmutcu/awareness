@@ -166,6 +166,7 @@ def parse_kap_disclosures(payload: object, *, fetched_at: datetime, url: str) ->
 
 BACKFILL_DAYS = 30  # one request per day: a query window is capped at 2000 records
 BACKFILL_MARKER = "kap.backfilled"
+SWEEP_CLEAN_KEY = "kap.detail_sweep_clean"  # Istanbul day on which no stored disclosure was left unread
 
 
 class KapDisclosuresCollector:
@@ -197,6 +198,10 @@ class KapDisclosuresCollector:
                 upserted += count
                 total.add(report)
             notes.append(f"backfilled {len(days)} days ({failed} failed)")
+        swept = await self._sweep_stored(ctx, today, total)
+        if swept:
+            upserted += swept[0]
+            notes.append(f"read details of {swept[1]} stored dividend/capital disclosures")
         if total.missing:
             notes.append(
                 f"{total.missing} KAP disclosures could not get their detail pages; "
@@ -206,6 +211,41 @@ class KapDisclosuresCollector:
             notes.append(f"{total.deferred} KAP detail pages deferred to a later run")
         ctx.store.kv_set(BACKFILL_MARKER, today.isoformat())
         return CollectorResult(items=upserted, notes=notes)
+
+    @staticmethod
+    async def _sweep_stored(ctx: CollectorContext, today: date, total: DetailReport) -> tuple[int, int] | None:
+        """Read detail pages of STORED dividend/capital disclosures that were never read.
+
+        Disclosures stored before detail reading existed (or while it failed) otherwise never get their dividend
+        or bonus-issue event, because the regular path reads details only for the batch it just fetched. Runs
+        every time while such disclosures exist (bounded by ``DETAIL_FETCH_LIMIT`` per run); once a sweep finds
+        none, it rests until the next Istanbul day.
+        """
+        if total.deferred or ctx.store.kv_get(SWEEP_CLEAN_KEY) == today.isoformat():
+            return None  # this run's own batch already used the detail budget, or nothing is left to read
+        stored = ctx.store.query_corp(
+            today - timedelta(days=BACKFILL_DAYS), today + timedelta(days=1), types=["filing"], limit=50_000
+        )
+        pending = [
+            f for f in stored
+            if isinstance(f.fields.get("kap_index"), int)
+            and detail_kind(f.fields.get("subject")) is not None
+            and ctx.store.kv_get(DETAIL_KEY.format(index=f.fields["kap_index"])) is None
+        ]
+        if not pending:
+            ctx.store.kv_set(SWEEP_CLEAN_KEY, today.isoformat())
+            return None
+        report = DetailReport()
+        try:
+            events = await corporate_action_events(ctx, pending, report=report)
+        except Exception as exc:  # the sweep is maintenance: it must never fail the disclosure run
+            report.errors += 1
+            total.add(report)
+            log.warning("corp.kap: detail sweep of stored disclosures failed: %s", exc)
+            return None
+        total.add(report)
+        read = len({f.fields["kap_index"] for f in pending}) - report.deferred
+        return int(ctx.store.upsert_corp_events(events)) if events else 0, max(read, 0)
 
     @staticmethod
     def _missing_days(marker: object, today: date) -> list[date]:

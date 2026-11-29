@@ -116,3 +116,53 @@ def test_stories_window_follows_member_publication_not_rebuild_time(tmp_path: Pa
         body = client.get("/v1/markets/stories", params={"hours": 24}).json()
     assert [s["id"] for s in body["data"]] == ["s-new"]
     assert body["data"][0]["latest_published_at"].startswith(fresh.published_at.isoformat()[:16])
+
+
+def test_quality_gate_counts_labels_and_reason_keys(tmp_path: Path) -> None:
+    from awareness.markets.routes.gate import reason_keys  # noqa: PLC0415
+
+    assert reason_keys(["tier2:+38", "learned_offtopic:0.91", "premium_cap", "duplicate_of:abc", "relevance:+19"]) == [
+        "learned_offtopic", "premium_cap", "duplicate_of"]
+    settings = _settings(tmp_path)
+    store = MarketsStore(settings.store_path)
+    now = datetime.now(UTC)
+
+    def item(iid: str, label: str, reasons: list[str], hours_ago: float = 1) -> NewsItem:
+        return NewsItem(id=iid, url=f"https://www.cnbc.com/{iid}", title=f"Headline {iid}", publisher_id="cnbc",
+                        publisher_name="CNBC", publisher_domain="cnbc.com", publisher_tier=1,
+                        published_at=now - timedelta(hours=hours_ago), first_seen_at=now, feed_id="cnbc.world",
+                        quality_label=label, quality_reasons=reasons)  # type: ignore[arg-type]
+
+    store.upsert_news([
+        item("a", "standard", ["tier1:+45"]),
+        item("b", "low", ["tier1:+45", "substance:headline"]),
+        item("c", "rejected", ["learned_offtopic:0.93"]),
+        item("d", "rejected", ["duplicate_of:a", "learned_offtopic:0.88"]),
+        item("old", "rejected", ["learned_offtopic:0.99"], hours_ago=40),
+    ])
+    store.close()
+    with TestClient(create_app(settings, start_runner=False)) as client:
+        body = client.get("/v1/markets/quality/gate", params={"hours": 24}).json()["data"]
+    assert body["total"] == 4
+    assert body["by_label"] == {"premium": 0, "standard": 1, "low": 1, "rejected": 2}
+    assert body["reasons"][0] == {"key": "learned_offtopic", "count": 2}
+    assert {"key": "substance", "count": 1} in body["reasons"] and {"key": "duplicate_of", "count": 1} in body["reasons"]
+
+
+def test_corporate_cap_is_announced_and_filings_keep_the_newest(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    store = MarketsStore(settings.store_path)
+    today = date.today()
+    ref = ProviderRef(provider="corp.kap", fetched_at=datetime.now(UTC))
+    store.upsert_corp_events([
+        CorpEvent(id=f"f{i}", type="filing", symbol="THYAO.IS", company="THY", date=today - timedelta(days=i),
+                  sources=[ref]) for i in range(5)
+    ])
+    newest = store.query_corp(today - timedelta(days=10), today, types=["filing"], limit=2, newest_first=True)
+    assert [e.id for e in newest] == ["f0", "f1"]
+    store.close()
+    with TestClient(create_app(settings, start_runner=False)) as client:
+        body = client.get("/v1/markets/calendar/corporate", params={
+            "from": (today - timedelta(days=10)).isoformat(), "to": today.isoformat(), "types": "filing", "limit": 3,
+        }).json()
+    assert len(body["data"]) == 3 and any(n.startswith("capped at 3 rows") for n in body["meta"]["notes"])

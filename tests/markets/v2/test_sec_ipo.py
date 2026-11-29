@@ -433,16 +433,15 @@ async def test_capped_run_resumes_from_last_day(make_ctx) -> None:
 
 
 @pytest.mark.asyncio
-async def test_first_run_backfill_is_capped_at_thirty_days(make_ctx) -> None:
+async def test_first_run_backfill_reaches_today_in_one_run(make_ctx) -> None:
     fetcher = FakeFetcher({})
     ctx = make_ctx(fetcher)
     collector = SecIpoCollector()
     assert (collector.name, collector.interval_s, collector.lock_group) == ("corp.sec_ipo", 6 * 3600, "corp")
     await collector.run(ctx)
     start = NOW.date() - timedelta(days=120)
-    first_window_end = start + timedelta(days=29)
-    assert len(fetcher.calls) == _requestable_weekdays(start, first_window_end)
-    assert ctx.store.kv_get(LAST_DAY_KEY) == first_window_end.isoformat()
+    assert len(fetcher.calls) == _requestable_weekdays(start, NOW.date())
+    assert ctx.store.kv_get(LAST_DAY_KEY) == NOW.date().isoformat()
 
 
 @pytest.mark.asyncio

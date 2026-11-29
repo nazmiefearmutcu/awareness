@@ -32,7 +32,8 @@ ECON_PROVIDERS = [
     "econ.kalshi", "econ.reconcile", "econ.nasdaq",
 ]
 CORP_PROVIDERS = [
-    "corp.zacks", "corp.yahoo", "corp.sec_earnings", "corp.sec_ipo", "corp.alphavantage", "corp.finnhub",
+    "corp.zacks", "corp.zacks_actions", "corp.yahoo", "corp.sec_earnings", "corp.sec_ipo", "corp.alphavantage",
+    "corp.finnhub",
     "corp.kap_expected", "corp.reconcile", "corp.nasdaq",
 ]
 # Optional free-key providers (scheduled only when their key is set) → the settings attribute holding the key.
@@ -551,6 +552,8 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
             events = kept
         providers = list(CORP_PROVIDERS) + ([*FILING_PROVIDERS, KAP_PROVIDER] if "filing" in wanted_types else [])
         notes = [] if events else ["no corporate events matched the filters"]
+        if len(events) >= limit:
+            notes.append(f"capped at {limit} rows in date order: later dates were cut — narrow the window or the types")
         if hidden:
             notes.append(f"{hidden} filed registration(s) from already-listed issuers hidden (include_listed=true shows them)")
         stale = sum(1 for e in events if e.fields.get("stale"))
@@ -635,7 +638,8 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
         # Share classes (GOOG/GOOGL) share a CIK and so the same stored filings.
         query_symbols = (sibling_tickers(api.settings, tickers) if tickers else []) + kap_symbols
         events = api.get_store().query_corp(
-            today - timedelta(days=days), window_end, types=["filing"], symbols=query_symbols, limit=5000
+            today - timedelta(days=days), window_end, types=["filing"], symbols=query_symbols, limit=5000,
+            newest_first=True,  # a long window must drop the oldest filings, never the newest
         )
         wanted_forms = {f.upper() for f in _csv(forms)}
         out = []

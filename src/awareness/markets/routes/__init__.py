@@ -21,6 +21,7 @@ ROUTE_MODULES: tuple[str, ...] = (
     "symbol",        # GET /sentiment/symbol/{symbol} — per-symbol sentiment card
     "expectations",  # GET /calendar/expectations — market-implied macro odds
     "earnings",      # GET /earnings/history/{symbol} — reported earnings (SEC 8-K 2.02, EPS actuals, KAP FR)
+    "gate",          # GET /quality/gate — what the news quality gate did in a window
 )
 
 

@@ -22,11 +22,13 @@ from awareness.markets.calendar.kap import (
     DETAIL_KEY,
     DETAIL_RETRY,
     KAP_DISCLOSURE_URL,
+    SWEEP_CLEAN_KEY,
     KapDisclosuresCollector,
     corporate_action_events,
     detail_kind,
     page_html,
     parse_kap_detail,
+    parse_kap_disclosures,
 )
 from awareness.markets.collectors.base import CollectorContext
 from awareness.markets.config import MarketsSettings
@@ -336,3 +338,18 @@ def test_corporate_action_events_direct_call_without_detail_match(
     markets_settings: MarketsSettings, store: MarketsStore
 ) -> None:
     assert asyncio.run(corporate_action_events(_ctx(markets_settings, store, DetailFetcher([])), [])) == []
+
+
+def test_stored_disclosures_never_read_are_swept_once(
+    dividend_zero: str, markets_settings: MarketsSettings, store: MarketsStore
+) -> None:
+    # A dividend disclosure stored before detail reading existed: the filing is there, its detail never read.
+    (filing,) = parse_kap_disclosures([_record(GOLDA_INDEX, "GOLDA", DIVIDEND_SUBJECT)], fetched_at=NOW, url="u")
+    store.upsert_corp_events([filing])
+    http = DetailFetcher([], page=_paid(dividend_zero))  # today's listing is empty
+    assert _run(markets_settings, store, http) == 1  # the dividend event from the swept detail page
+    (event,) = store.query_corp(date(2026, 11, 1), date(2026, 12, 31), types=["dividend"], symbols=["GOLDA.IS"])
+    assert event.date == date(2026, 11, 20) and event.sources[0].provider == "corp.kap_detail"
+    assert http.gets == [KAP_DISCLOSURE_URL.format(index=GOLDA_INDEX)]
+    _run(markets_settings, store, http)  # nothing left: the sweep rests for the day without a request
+    assert len(http.gets) == 1 and store.kv_get(SWEEP_CLEAN_KEY) == "2026-11-14"
