@@ -600,10 +600,17 @@ class SecIpoCollector:
         # Local work, done before the index walk so that a refused or unreachable SEC index cannot hold it back.
         stamp = store.kv_get("ref.sec_tickers.fetched_at")
         if issuers and isinstance(stamp, str) and store.kv_get(REF_STAMP_KEY) != stamp:
-            refreshed = refresh_listed_flags(store, deals, issuers)
-            store.kv_set(REF_STAMP_KEY, stamp)
-            if refreshed > 0:
-                notes.append(f"listed-issuer flags refreshed on {refreshed} deals (new SEC ticker list)")
+            try:
+                refreshed = refresh_listed_flags(store, deals, issuers)
+            except Exception as exc:
+                # The stamp stays unset, so the next run retries; a failed refresh must not block the walk.
+                log.warning("sec_ipo: listed-issuer refresh failed: %s", exc)
+                notes.append(f"listed-issuer refresh failed, retried next run: {type(exc).__name__}: {exc}")
+            else:
+                store.kv_set(REF_STAMP_KEY, stamp)
+                if refreshed > 0:
+                    log.info("sec_ipo: listed-issuer flags refreshed on %d deals", refreshed)
+                    notes.append(f"listed-issuer flags refreshed on {refreshed} deals (new SEC ticker list)")
         walk = await _walk_window(ctx, window, today, deals, issuers)
         notes.extend(walk.notes)
 
