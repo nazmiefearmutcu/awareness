@@ -304,6 +304,8 @@ FALSE_POSITIVES: list[tuple[str, set[tuple[str, str]]]] = [
     # I-7 S&P sub-indices and bare CAC
     ("James Hardie Industries Set to Join S&P MidCap 400", {("index", "SPX")}),
     ("S&P SmallCap 600 names new members", {("index", "SPX")}),
+    ("S&P cuts France outlook to negative", {("index", "SPX")}),
+    ("S&P, Fransa kredi notu gorunumunu negatife cevirdi", {("index", "SPX")}),
     ("Stocks stuck in a rut as CAC payback worsens", {("index", "CAC")}),
     # I-8 Turkish M\u0131s\u0131r (Egypt vs corn)
     ("M\u0131s\u0131r, bölgesel gerilimlerin ekonomik etkilerine karş\u0131 kamu harcamalar\u0131n\u0131 k\u0131s\u0131tlamaya haz\u0131rlan\u0131yor",

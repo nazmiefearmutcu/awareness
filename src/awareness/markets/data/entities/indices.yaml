@@ -7,7 +7,7 @@ indices:
     aliases:
       - {text: S&P 500, conf: 0.95}
       - {text: SPX, conf: 0.9}
-      - {text: S&P, conf: 0.85, exclude_next: [global, dow, ratings, indices, capital, sustainable, midcap, smallcap, mid, small, largecap, 400, 600]}
+      - {text: S&P, conf: 0.85, exclude_next: [global, dow, ratings, indices, capital, sustainable, midcap, smallcap, mid, small, largecap, 400, 600], exclude_context: [rating, ratings, rated, outlook, credit, sovereign, downgrade, downgrades, downgraded, upgrade, upgrades, upgraded, affirms, affirmed, kredi, notu, notunu]}
   - id: IXIC
     name: Nasdaq Composite
     aliases:
