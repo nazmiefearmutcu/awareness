@@ -141,3 +141,9 @@ date stamp in US Central time, so each day is requested at 12:00 UTC.
 client and stay paused; StockTwits sits behind a Cloudflare challenge and is not scheduled; GDELT rate-limits
 (cooldown honoured). Learned heads: reject precision 0.92, 6-class macro F1 0.67, sentiment accuracy 0.70
 (`data/models/training_report.json`).
+
+**Dividends and splits.** `corp.zacks_actions` reads Zacks' dividend (by ex date: `amount` per payment, `yield_pct`,
+`pay_date`) and split (`ratio`, `kind` forward/reverse) calendars for the next 30 days; ids match the Nasdaq parser's,
+so overlapping rows merge. KAP dividend/bonus events come from disclosure detail pages; stored disclosures never read
+are swept within the per-run detail budget. `GET /quality/gate?hours=24` reports what the news gate did (counts by
+label, reason keys of held-back and rejected items).
