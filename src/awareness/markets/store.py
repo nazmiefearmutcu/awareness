@@ -666,6 +666,18 @@ class MarketsStore:
         row = self._conn().execute("SELECT doc FROM stories WHERE id = ?", (story_id,)).fetchone()
         return Story.model_validate_json(row["doc"]) if row else None
 
+    def get_stories(self, story_ids: Sequence[str]) -> list[Story]:
+        """Stories by id (unknown ids are skipped), in no particular order."""
+        out: list[Story] = []
+        ids = list(dict.fromkeys(story_ids))
+        conn = self._conn()
+        for start in range(0, len(ids), 500):
+            chunk = ids[start : start + 500]
+            marks = ",".join("?" * len(chunk))
+            out.extend(Story.model_validate_json(r["doc"])
+                       for r in conn.execute(f"SELECT doc FROM stories WHERE id IN ({marks})", chunk))
+        return out
+
     def query_stories(
         self,
         *,

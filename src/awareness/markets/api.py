@@ -347,14 +347,16 @@ def create_markets_router(api: MarketsAPI, *, prefix: str = "/v1/markets") -> AP
     ) -> dict[str, Any]:
         store = api.get_store()
         since = api.now() - timedelta(hours=hours)
-        candidates = store.query_stories(
-            since=since,
-            min_corroboration=min_corroboration,
-            symbols=_csv(symbols, upper=True),
-            limit=min(limit * 4, 400),
-        )
-        # A story row is touched whenever it is rebuilt (re-clustering, re-enrichment), so ``last_updated_at`` alone
-        # would surface old news as fresh. The window and the order follow the newest member's publication time.
+        # Candidates are the stories of items PUBLISHED in the window at the default quality floor. A story row is
+        # touched whenever it is rebuilt (re-clustering, re-enrichment), so ``last_updated_at`` would surface old
+        # news as fresh; the window and the order follow the newest member's publication time.
+        recent = store.recent_news(since, min_quality="standard", limit=5000)
+        story_ids = list(dict.fromkeys(i.story_id for i in recent if i.story_id))
+        wanted = {x.upper() for x in _csv(symbols, upper=True)}
+        candidates = [
+            s for s in store.get_stories(story_ids)
+            if s.corroboration >= min_corroboration and (not wanted or wanted.intersection(x.upper() for x in s.symbols))
+        ]
         newest = {s.id: _story_newest(s) for s in candidates}
         stories = sorted((s for s in candidates if newest[s.id] >= since), key=lambda s: newest[s.id], reverse=True)
         leads = {i.id: i for i in store.get_news_many([s.lead_item_id for s in stories])}
