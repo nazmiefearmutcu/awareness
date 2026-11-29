@@ -329,14 +329,27 @@ class NewsPipeline:
         async with self._lock:
             return await asyncio.to_thread(self._recluster_sync, min(hours or 24, 24))
 
-    async def reenrich(self, *, hours: int = 96) -> int:
-        """Re-run entities, taxonomy, sentiment, quality and importance over stored recent items."""
-        async with self._lock:
-            return await asyncio.to_thread(self._reenrich_sync, hours)
+    async def reenrich(self, *, hours: int = 96, chunk: int = 64) -> int:
+        """Re-run entities, taxonomy, sentiment, quality and importance over stored recent items.
 
-    def _reenrich_sync(self, hours: int) -> int:
+        Newest first, in chunks: each chunk is persisted on its own and the pipeline lock is released between
+        chunks, so fresh feed items are not held back behind a long re-enrichment on a busy host.
+        """
         now = self._now()
-        items = self.store.recent_news(now - timedelta(hours=hours), min_quality="rejected", limit=20000)
+        ids = [i.id for i in self.store.recent_news(now - timedelta(hours=hours), min_quality="rejected", limit=20000)]
+        done = 0
+        for start in range(0, len(ids), chunk):
+            async with self._lock:
+                done += await asyncio.to_thread(self._reenrich_sync, hours, ids[start : start + chunk])
+        log.info("reenrich: %d items re-scored with NLP %s", done, NLP_VERSION)
+        return done
+
+    def _reenrich_sync(self, hours: int, only_ids: list[str] | None = None) -> int:
+        now = self._now()
+        if only_ids is not None:
+            items = self.store.get_news_many(only_ids)
+        else:
+            items = self.store.recent_news(now - timedelta(hours=hours), min_quality="rejected", limit=20000)
         drafts: list[_Draft] = []
         for stored in items:
             # Stored rows predating the U+FFFD repair are cleaned on the NLP_VERSION re-run.
@@ -365,7 +378,6 @@ class NewsPipeline:
         if updated:
             self.store.upsert_news(updated)
         self._persist_vectors(drafts)
-        log.info("reenrich: %d items re-scored with NLP %s", len(updated), NLP_VERSION)
         return len(updated)
 
     def _recluster_sync(self, hours: int) -> int:

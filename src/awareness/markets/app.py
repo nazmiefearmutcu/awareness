@@ -128,7 +128,7 @@ class MarketsService:
             from awareness.markets.news.pipeline import NLP_VERSION
 
             if self.store.kv_get("nlp_version") != NLP_VERSION and hasattr(self.pipeline, "reenrich"):
-                count = await self.pipeline.reenrich(hours=96)
+                count = await self.pipeline.reenrich(hours=36)  # default views show the last day or two
                 self.store.kv_set("nlp_version", NLP_VERSION)
                 log.info("startup re-enrichment: %d items follow NLP %s", count, NLP_VERSION)
             changed = await self.pipeline.recluster()
