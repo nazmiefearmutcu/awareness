@@ -3,7 +3,7 @@ title: "Awareness — local-first public-text ingestion engine"
 message: "If you use this software, please cite it using the metadata below."
 type: software
 authors:
-  - alias: nazmiefearmutcu
+  - alias: Entropiy
     given-names: Aylin
     website: https://github.com/nazmiefearmutcu
 repository-code: https://github.com/nazmiefearmutcu/awareness

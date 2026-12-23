@@ -80,7 +80,7 @@
     {
       "name": "api_health",
       "passed": true,
-      "detail": "code=200 body={'ok': True, 'state_db': 'sqlite:////Users/nazmi/awareness_dev/data/state/awareness.sqlite', 'data_dir': '/Users/nazmi/awareness_dev/data'}",
+      "detail": "code=200 body={'ok': True, 'state_db': 'sqlite:////Users/owner/awareness_dev/data/state/awareness.sqlite', 'data_dir': '/Users/owner/awareness_dev/data'}",
       "hard": true,
       "metrics": {}
     },

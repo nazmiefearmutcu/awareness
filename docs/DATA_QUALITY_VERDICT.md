@@ -33,7 +33,7 @@ Runner: `python scripts/data_quality_audit.py`
 ## Re-run
 
 ```bash
-cd /Users/nazmi/awareness_dev
+cd /Users/owner/awareness_dev
 .venv/bin/awareness start --no-tail --port 8085
 .venv/bin/python scripts/data_quality_audit.py
 ```

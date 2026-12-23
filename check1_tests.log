@@ -16,7 +16,7 @@
 =================================== FAILURES ===================================
 ________________ test_worker_tight_near_dup_skips_batch_buffer _________________
 
-tmp_project = PosixPath('/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-nazmi/pytest-98/test_worker_tight_near_dup_ski0')
+tmp_project = PosixPath('/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-owner/pytest-98/test_worker_tight_near_dup_ski0')
 monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x17a0e6740>
 
     @pytest.mark.asyncio
@@ -140,9 +140,9 @@ E        +  where 1 = JobState(job_id='j-near', kind=<JobKind.BACKFILL: 'backfil
 
 /tmp/awareness-fresh/tests/unit/test_search_dedupe.py:521: AssertionError
 ----------------------------- Captured stderr call -----------------------------
-{"warehouse": "/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-nazmi/pytest-98/test_worker_tight_near_dup_ski0/data/iceberg", "identifier": "awareness.captures", "event": "iceberg_table_ready", "level": "info", "timestamp": "2026-08-03T18:20:49.523041Z"}
+{"warehouse": "/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-owner/pytest-98/test_worker_tight_near_dup_ski0/data/iceberg", "identifier": "awareness.captures", "event": "iceberg_table_ready", "level": "info", "timestamp": "2026-08-03T18:20:49.523041Z"}
 ------------------------------ Captured log call -------------------------------
-INFO     storage.iceberg:iceberg.py:176 {"warehouse": "/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-nazmi/pytest-98/test_worker_tight_near_dup_ski0/data/iceberg", "identifier": "awareness.captures", "event": "iceberg_table_ready", "level": "info", "timestamp": "2026-08-03T18:20:49.523041Z"}
+INFO     storage.iceberg:iceberg.py:176 {"warehouse": "/private/var/folders/j8/0nz924qj25zcqccfmgnckrrw0000gn/T/pytest-of-owner/pytest-98/test_worker_tight_near_dup_ski0/data/iceberg", "identifier": "awareness.captures", "event": "iceberg_table_ready", "level": "info", "timestamp": "2026-08-03T18:20:49.523041Z"}
 =========================== short test summary info ============================
 SKIPPED [1] ../../../tmp/awareness-fresh/tests/unit/test_search_features.py:169: could not import 'datasets': No module named 'datasets'
 FAILED tests/unit/test_search_dedupe.py::test_worker_tight_near_dup_skips_batch_buffer
