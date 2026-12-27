@@ -3,7 +3,7 @@
 Awareness builds a searchable local collection of public web text. Backfill an archive, follow RSS feeds and sitemaps, then inspect the resulting corpus through a browser dashboard, a CLI or DuckDB queries.
 
 [![Release](https://img.shields.io/github/v/release/nazmiefearmutcu/awareness?label=release&color=0e9b8d)](https://github.com/nazmiefearmutcu/awareness/releases)
-[![License: MIT](https://img.shields.io/github/license/nazmiefearmutcu/awareness?color=0e9b8d)](LICENSE)
+[![License: MIT + NO CLAUDE](https://img.shields.io/badge/License-MIT%20%2B%20NO%20CLAUDE-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-0e9b8d?logo=python&logoColor=white)](https://python.org)
 [![Storage: Apache Iceberg](https://img.shields.io/badge/lake-Apache%20Iceberg-1f6bff)](https://iceberg.apache.org/)
 [![Query: DuckDB](https://img.shields.io/badge/query-DuckDB-f5a623?logo=duckdb&logoColor=black)](https://duckdb.org/)
@@ -141,6 +141,6 @@ The smoke harness exercises ingestion, search, analytics, API and research workf
 
 ## License
 
-[MIT](LICENSE). Source access and content rights still depend on the sites and datasets you collect.
+[MIT + NO CLAUDE](LICENSE). Source access and content rights still depend on the sites and datasets you collect.
 
 Created By Aylin (Entropiy)
